@@ -41,6 +41,8 @@ func open_box(i):
 	var m = InputEventMouseMotion.new()
 	m.position = dest
 	w._input(m)
+	if i==0:
+		check(w.drop_guide.visible,"Show drop target")
 	point(dest,false)
 	check(w.placed[i]==w.BOX,"Drag from tray %d"%i)
 	await create_timer(.56).timeout
@@ -55,15 +57,34 @@ func open_box(i):
 	point(box,true)
 	m.position = target
 	w._input(m)
+	if i==0:
+		await snap("mount-target")
 	point(target,false)
 	check(w.placed[i]==w.LOOSE,"Unpack %d"%i)
 	await create_timer(.56).timeout
+
+func press_f11():
+	for down in [true,false]:
+		var event = InputEventKey.new()
+		event.keycode = KEY_F11
+		event.pressed = down
+		Input.parse_input_event(event)
+	await create_timer(.45).timeout
 
 func start():
 	w = factory.instantiate()
 	root.add_child(w)
 	await process_frame
 	await snap("desk")
+	if screens:
+		var initial = root.mode
+		await press_f11()
+		check(root.mode in [Window.MODE_FULLSCREEN,Window.MODE_EXCLUSIVE_FULLSCREEN],"F11 enters fullscreen")
+		await press_f11()
+		check(root.mode==initial,"F11 restores window")
+	var edge = w.free_spot(3,true,Vector2(474,340))
+	check(edge==Vector2(474,340),"Outer mat accepts a parcel")
+	check(w.pick(w.camera.unproject_position(w.set3d.Vintik.global_position))==7,"Robot hotspot")
 	point(Vector2(250,85),true)
 	check(w.mode=="shop","Click monitor")
 	await snap("catalog")
@@ -86,6 +107,7 @@ func start():
 	w.deliver()
 	await open_box(0)
 	check(w.mounted[0],"Mounted board")
+	check(w.pick(w.camera.unproject_position(w.mount_point(0)))==0,"Board hotspot")
 	w.open_part(0)
 	w.bench.enter(2)
 	check(w.bench.missing==1 and not w.bench.parts.CPU.visible,"Absent CPU")

@@ -7,8 +7,11 @@ const IDS = ["board","cpu","cooler","psu","case","gpu"]
 const CASE = 4
 const GPU = 5
 const BUDGET = 1300
-const CASE_CENTER = Vector2(-283,148)
-const SCALE = .84
+const CASE_CENTER = Vector2(-344,211)
+const SCALE = .91
+const DESK_VIEW = 800.
+const FREE_LEFT = -130.
+const TOOLBAR_Y = 636
 var choices := [0,0,0,0,0,0]
 var viewing := 0
 var mounted := [false,false,false,false,false,false]
@@ -25,7 +28,7 @@ var report: Label
 var test_clock := 0.0
 var test_fault := ""
 const CONTENTS = [["PCB","Socket","Frame","Cover","Lever","Bars"],["CPU"],["Tower","West","East","Shield","Fan","Cable"]]
-const MAT = Rect2(-474,-70,808,422)
+const MAT = Rect2(-552,-118,1104,538)
 const SHELL = Color("182129")
 const GOLD = Color("ffc16a")
 const PALE = Color("c1ccd2")
@@ -40,7 +43,8 @@ var set3d := {}
 @onready var ui = $Interface
 var placed := [SHOP,SHOP,SHOP,SHOP,SHOP,SHOP]
 var arrival := [0.0,0.0,0.0,0.0,0.0,0.0]
-var spots := [Vector2(35,62),Vector2(24,260),Vector2(236,45),Vector2(224,240),CASE_CENTER,Vector2(104,158)]
+const DEFAULT_SPOTS = [Vector2(34,59),Vector2(60,297),Vector2(407,53),Vector2(418,286),CASE_CENTER,Vector2(228,168)]
+var spots := DEFAULT_SPOTS.duplicate()
 var pack := []
 var objects := []
 var stock := []
@@ -52,6 +56,8 @@ var mode := "desk"
 var product := 0
 var layer: Control
 var caption: Label
+var drop_guide: Panel
+var drop_style := StyleBoxFlat.new()
 var bubble: Label
 var dragging := -1
 var origin := Vector2.ZERO
@@ -74,6 +80,10 @@ var picked := -1
 
 
 func _ready():
+	var key := InputEventKey.new()
+	key.keycode = KEY_F11
+	if not InputMap.action_has_event("ui_toggle_fullscreen",key):
+		InputMap.action_add_event("ui_toggle_fullscreen",key)
 	save_enabled = not OS.get_cmdline_user_args().has("--test-workshop")
 	setup_room()
 	restore()
@@ -113,7 +123,8 @@ func setup_room():
 				mat.emission = Color("4affcb") if base.resource_name=="LED" else Color("193943")
 				obj.set_surface_override_material(i,mat)
 	set3d.Monitor.rotation.x = -.59
-	set3d.Monitor.position.y -= .018
+	set3d.Monitor.scale.y = .9
+	set3d.Monitor.position.y += .001
 	letter(set3d.Monitor,"Магазин",Vector3(0,.038,.016),36,GOLD)
 	letter(set3d.Monitor,"Комплектующие для ПК",Vector3(0,.002,.016),19,Color.WHITE)
 	letter(set3d.Monitor,"Открыть каталог",Vector3(0,-.051,.016),21,Color("80e6d2"))
@@ -353,6 +364,10 @@ func blend_view():
 	fade.tween_property(cover,"modulate:a",0.,.24)
 	fade.tween_callback(cover.queue_free)
 
+func toggle_fullscreen():
+	var window = get_window()
+	window.mode = Window.MODE_WINDOWED if window.mode in [Window.MODE_FULLSCREEN,Window.MODE_EXCLUSIVE_FULLSCREEN] else Window.MODE_FULLSCREEN
+
 func desk():
 	if mode in ["bench","shop"]:
 		blend_view()
@@ -365,29 +380,55 @@ func desk():
 	bench.hud.hide()
 	bench.paused = true
 	room.show()
+	camera.size = DESK_VIEW
+	camera.position.z = 1045
 	camera.make_current()
 	furniture.show()
 	for item in stock:
 		item.hide()
 	arrange()
 	new_layer()
-	panel(0,630,1280,90,SHELL)
-	txt(26,643,168,36,"Мастерская",22,Color.WHITE,true)
-	txt(26,677,180,28,"Баланс   $%d" % balance(),16,GOLD)
-	btn(210,654,135,"Магазин",storefront)
-	btn(364,654,155,"Посылки  %d" % placed.count(TRAY),collect)
-	btn(1064,654,190,"Спросить Винтика",chat,true)
-	bubble = txt(551,642,495,73,"",16,PALE)
-	caption = txt(0,0,410,34,"",16)
+	panel(0,TOOLBAR_Y,1280,84,Color("101b24"))
+	panel(0,TOOLBAR_Y,1280,2,Color("3c5057"))
+	txt(24,650,110,22,"БАЛАНС",13,PALE,true)
+	txt(23,671,110,38,"$%d" % balance(),23,GOLD,true)
+	btn(135,657,146,"Магазин",storefront,true).icon = preload("res://icons/shop.svg")
+	btn(293,657,156,"Посылки  %d" % placed.count(TRAY),collect).icon = preload("res://icons/parcel.svg")
+	panel(468,655,1,46,Color("354854"))
+	var ask = btn(488,657,124,"Винтик",chat)
+	ask.icon = preload("res://icons/bot.svg")
+	ask.tooltip_text = "Задать вопрос Винтику"
+	bubble = txt(628,644,388,70,"",15,PALE)
+	bubble.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	btn(1032,657,157,"Сохранения",saves).icon = preload("res://icons/save.svg")
+	var expand = btn(1201,657,56,"",toggle_fullscreen)
+	expand.icon = preload("res://icons/expand.svg")
+	expand.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	expand.tooltip_text = "Полный экран  ·  F11"
+	drop_guide = Panel.new()
+	drop_guide.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	drop_style.set_border_width_all(2)
+	drop_style.set_corner_radius_all(9)
+	drop_guide.add_theme_stylebox_override("panel",drop_style)
+	drop_guide.hide()
+	layer.add_child(drop_guide)
+	caption = txt(0,0,300,34,"",15,Color.WHITE,true)
 	caption.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	caption.add_theme_constant_override("outline_size",7)
-	caption.add_theme_color_override("font_outline_color",Color("121b21"))
+	caption.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	caption.autowrap_mode = TextServer.AUTOWRAP_OFF
+	var tip = StyleBoxFlat.new()
+	tip.bg_color = Color("112330f5")
+	tip.set_corner_radius_all(9)
+	tip.set_border_width_all(1)
+	tip.border_color = Color("547578")
+	tip.content_margin_left = 13
+	tip.content_margin_right = 13
+	caption.add_theme_stylebox_override("normal",tip)
 	beacon = txt(0,0,290,34,"",16,GOLD,true)
 	beacon.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	beacon.add_theme_constant_override("outline_size",7)
 	beacon.add_theme_color_override("font_outline_color",Color("121b21"))
 	beacon.hide()
-	btn(1090,18,164,"Сохранения",saves)
 	refresh_message()
 
 func stop_motion(i):
@@ -425,7 +466,10 @@ func arrange():
 		box.get_node("Seal").visible = placed[i]!=OPEN
 		box.get_node("LeftLid").rotation.z = 2.36 if placed[i]==OPEN else 0.0
 		box.get_node("RightLid").rotation.z = -box.get_node("LeftLid").rotation.z
-		box.global_position = Vector3([253,400,547,100,-283,500][i],15,[ -220,-220,-220,-220,148,-16][i]) if placed[i]==TRAY else position_on_mat(i,true)
+		if placed[i]==TRAY and i!=CASE:
+			box.global_position = Vector3([140,287,434,-7,0,581][i],15,-268)
+		else:
+			box.global_position = position_on_mat(i,true)
 		var item = objects[i]
 		item.visible = placed[i] in [LOOSE,OPEN]
 		if i>=CASE:
@@ -466,7 +510,7 @@ func arrange():
 		board.get_node("Cover").position.y = .005
 
 func position_on_mat(i,boxed):
-	var pos = spots[i]
+	var pos = CASE_CENTER if i==CASE else spots[i]
 	return Vector3(pos.x,6.5 if boxed else 10.2,pos.y)
 
 func update_enclosure():
@@ -556,6 +600,21 @@ func new_layer():
 	ui.add_child(layer)
 
 func panel(x,y,w,h,color):
+	if color==SHELL and x>0 and y>0 and x+w<1280:
+		var dialog = Panel.new()
+		dialog.position = Vector2(x,y)
+		dialog.size = Vector2(w,h)
+		var frame = StyleBoxFlat.new()
+		frame.bg_color = SHELL
+		frame.border_color = Color("405565")
+		frame.set_border_width_all(1)
+		frame.set_corner_radius_all(18)
+		frame.shadow_color = Color(0,0,0,.4)
+		frame.shadow_size = 14
+		frame.shadow_offset = Vector2(0,6)
+		dialog.add_theme_stylebox_override("panel",frame)
+		layer.add_child(dialog)
+		return
 	var bg := ColorRect.new()
 	bg.position = Vector2(x,y)
 	bg.size = Vector2(w,h)
@@ -592,7 +651,7 @@ func saves(note=""):
 		var title = "Файл повреждён" if exists else "Свободная ячейка"
 		if not data.is_empty():
 			title = "Без корпуса" if data.items[CASE]==SHOP else Catalog.entry(CASE,int(data.choices[CASE])).short
-			title += "   /   $%s" % str(data.get("balance","?"))
+			title += "   /   $%s" % str(data.get("balance","?")).trim_suffix(".0")
 			txt(309,y+45,385,31,"%s    ·    Куплено %d из 6" % [str(data.get("saved","")).left(16),6-data.items.count(float(SHOP))],15,PALE)
 		txt(309,y+(24 if data.is_empty() else 13),382,35,title,19,Color.WHITE,true)
 		btn(701,y+21,160,"Записать" if exists else "Сохранить",confirm_slot.bind("save",slot) if exists else apply_slot.bind("save",slot),not exists)
@@ -634,6 +693,7 @@ func clear_work():
 	working = false
 	speak = true
 	arrival.fill(0.)
+	spots = DEFAULT_SPOTS.duplicate()
 	bench.prepared = 0
 	bench.hints = true
 	mounted.fill(false)
@@ -675,6 +735,8 @@ func show_product(i,v=-1):
 	product = i
 	viewing = choices[i] if v<0 else v
 	mode = "shop"
+	camera.size = 720
+	camera.position.z = 1000
 	new_layer()
 	furniture.hide()
 	for obj in objects:
@@ -791,12 +853,12 @@ func free_spot(i,boxed,want):
 	var shift = Vector2(0,31) if i==0 and not boxed else Vector2.ZERO
 	var best = Vector2.INF
 	var score = INF
-	var options = [want]
-	for x in range(-464,335,20):
-		for y in range(-60,352,20):
-			options.append(Vector2(x,y))
-	for option in options:
-		var middle = (option+shift).clamp(Vector2(-98,-70)+half,MAT.end-half)
+	# Check the requested point first. Only search the grid when it is obstructed.
+	var columns = ceili((MAT.end.x-FREE_LEFT)/20.)+1
+	var rows = ceili(MAT.size.y/20.)+1
+	for index in range(-1,columns*rows):
+		var option = want if index<0 else Vector2(FREE_LEFT+20*(index%columns),MAT.position.y+20*floori(float(index)/columns))
+		var middle = (option+shift).clamp(Vector2(FREE_LEFT,MAT.position.y)+half,MAT.end-half)
 		var diff = (middle-shift).distance_squared_to(want)
 		if diff>=score:
 			continue
@@ -857,7 +919,7 @@ func mount(i):
 		GPU:"Карта в верхнем слоте PCIe. Нажми на блок питания для проверки."}[i])
 
 func place(i,want,boxed):
-	if not boxed and (i==CASE or (i in [0,3,GPU] and want.x < -98)):
+	if not boxed and i==CASE:
 		mount(i)
 		return
 	var pos = free_spot(i,boxed,want)
@@ -904,7 +966,7 @@ func guidance():
 	if working:
 		return bench.copy.text+" "+bench.tip.text
 	if placed[CASE]==SHOP:
-		return "Я Винтик. Открой магазин на мониторе и выбери корпус. От него зависит, какие детали поместятся внутри."
+		return "Начни с корпуса. От его размеров зависит, какие детали поместятся внутри."
 	if placed[CASE]>=TRAY and not mounted[CASE]:
 		return "Слева на коврике коробка с корпусом. Нажми на неё, чтобы распаковать и поставить корпус."
 	if TRAY in placed:
@@ -935,38 +997,84 @@ func table_point(p):
 	var world = Plane(Vector3.UP,6).intersects_ray(camera.project_ray_origin(p),camera.project_ray_normal(p))
 	return Vector2(world.x,world.z)
 
+func case_area():
+	var half = Vector3(205,0,219)*SCALE
+	var start = camera.unproject_position(mount_point(CASE)-half+Vector3.UP*186*SCALE)
+	var end = camera.unproject_position(mount_point(CASE)+half-Vector3.UP*40*SCALE)
+	return Rect2(start,end-start)
+
+func show_drop(p):
+	var in_case = mounted[CASE] and dragging in [0,3,GPU] and placed[dragging]>=OPEN and case_area().has_point(p)
+	var area = case_area()
+	var blocked = in_case and dragging==GPU and (not mounted[0] or not fits(choices[GPU]))
+	if dragging in [1,2] and placed[dragging]==LOOSE and mounted[0] and area.has_point(p):
+		blocked = progress!=2 if dragging==1 else progress<6
+		caption.text = "Открыть плату"
+		if blocked:
+			caption.text = "Сначала открой сокет" if dragging==1 else "Сначала закрепи процессор"
+	elif in_case:
+		caption.text = "Установить в корпус"
+		if blocked:
+			caption.text = "Карта слишком длинная" if not fits(choices[GPU]) else "Сначала установи плату"
+	else:
+		var point = table_point(p)
+		if not MAT.has_point(point) or p.y>=TOOLBAR_Y:
+			drop_guide.hide()
+			caption.text = "Перетащи на коврик"
+			return
+		var boxed = placed[dragging]<OPEN
+		var center = free_spot(dragging,boxed,point+drag_offset)
+		if not center.is_finite():
+			drop_guide.hide()
+			caption.text = "Освободи место на коврике"
+			return
+		if dragging==0 and not boxed:
+			center.y+=31
+		var half = footprint(dragging,boxed)
+		var start = camera.unproject_position(Vector3(center.x-half.x,6,center.y-half.y))
+		var end = camera.unproject_position(Vector3(center.x+half.x,6,center.y+half.y))
+		area = Rect2(start,end-start)
+		caption.text = "Положить на коврик"
+	drop_style.border_color = Color("ff876c") if blocked else Color("82f4cd")
+	drop_style.bg_color = Color(drop_style.border_color,.12)
+	drop_guide.position = area.position
+	drop_guide.size = area.size
+	drop_guide.show()
+
 func pick(p):
-	if p.y>=630 or Rect2(1090,18,164,42).has_point(p):
+	if p.y>=TOOLBAR_Y:
 		return -1
 	for i in [CASE,3,2,1,GPU,0]:
 		if installed(i) or placed[i]<TRAY:
 			continue
 		var boxed = placed[i]!=LOOSE
 		var obj = pack[i] if boxed else objects[i]
-		var center = camera.unproject_position(obj.global_position)
+		var center = obj.global_position
 		var half = footprint(i,boxed)
 		var height = 78 if boxed else [28,9,166,92,190,50][i]
 		if not boxed and i==0:
-			center.y+=24
+			center.z+=31
 			if installed(2):
 				height = 125
-		var area = Rect2(center-Vector2(half.x,half.y*.79+height*.62),Vector2(half.x*2,half.y*1.58+height*.62))
+		var start = camera.unproject_position(center+Vector3(-half.x,height,-half.y))
+		var end = camera.unproject_position(center+Vector3(half.x,0,half.y))
+		var area = Rect2(start,end-start)
 		if area.has_point(p):
 			return i
-	if mounted[CASE] and Rect2(178,270,356,345).has_point(p):
+	if mounted[CASE] and case_area().has_point(p):
 		if mounted[3] and p.distance_to(camera.unproject_position(mount_point(3)+Vector3(0,45,36)))<70:
 			return 3
 		if mounted[GPU]:
 			var mid = camera.unproject_position(mount_point(GPU))
-			var ext = Vector2(entry(GPU).length*SCALE*.5,39)
+			var ext = Vector2(entry(GPU).length*SCALE*.5,42)*720./DESK_VIEW
 			if Rect2(mid-ext,ext*2).has_point(p):
 				return GPU
 		return 0 if mounted[0] else CASE
-	if Rect2(68,0,388,188).has_point(p):
+	if Rect2(69,0,350,172).has_point(p):
 		return 6
-	if Rect2(504,93,164,159).has_point(p):
+	if Rect2(433,66,127,166).has_point(p):
 		return 7
-	if Rect2(669,84,598,211).has_point(p):
+	if Rect2(558,43,682,186).has_point(p):
 		return 8
 	return -1
 
@@ -979,18 +1087,21 @@ func _process(dt):
 		run_load(dt)
 	deliver()
 	if mode=="desk":
-		set3d.Vintik.position = Vector3(-.048,.05+sin(tick*2.9)*.005,-.171)
+		set3d.Vintik.position = Vector3(-.159,.05+sin(tick*2.9)*.005,-.205)
 		set3d.Vintik.rotation.y = .13*sin(tick*1.8)
 		set3d.Eyes.scale.z = .1 if fmod(tick,4.3)<.13 else 1.
 		refresh_message()
 		var p = get_viewport().get_mouse_position()
 		picked = pick(p)
-		caption.visible = picked>=0 or dragging>=0
-		if dragging>=0:
-			caption.text = "В корпус" if dragging in [0,3,GPU] and placed[dragging]>=OPEN and p.x<542 else "Отпусти на коврике"
-		elif picked>=0:
+		caption.visible = (picked>=0 and picked!=6) or dragging>=0
+		if dragging<0:
+			drop_guide.hide()
+		if dragging<0 and picked>=0:
 			caption.text = ["Магазин","Спросить Винтика","Лоток посылок"][picked-6] if picked>=6 else TITLE[picked]+("   /   Распаковать" if placed[picked]==BOX else "")
-		caption.position = Vector2(clampf(p.x-205,2,868),clampf(p.y-50,6,582))
+		caption.size = Vector2(1,34)
+		if dragging>=0 and drop_guide.visible:
+			p = Vector2(drop_guide.get_rect().get_center().x,drop_guide.position.y+10)
+		caption.position = Vector2(clampf(p.x-caption.size.x*.5,6,1274-caption.size.x),clampf(p.y-50,6,590))
 
 func _input(e):
 	if e is InputEventKey and e.pressed and not e.echo and e.keycode==KEY_ESCAPE:
@@ -1015,6 +1126,7 @@ func _input(e):
 	if e is InputEventMouseMotion and dragging>=0:
 		if e.position.distance_to(origin)<7:
 			return
+		show_drop(e.position)
 		var point = table_point(e.position)+drag_offset
 		var obj = objects[dragging] if placed[dragging]>=OPEN else pack[dragging]
 		if placed[dragging]==OPEN:
@@ -1040,6 +1152,7 @@ func _input(e):
 					return
 				stop_motion(i)
 				dragging = i
+				caption.text = TITLE[i]
 				origin = p
 				var base = pack[i].global_position if placed[i]!=LOOSE else objects[i].position
 				drag_offset = Vector2(base.x,base.z)-table_point(p)
@@ -1061,12 +1174,12 @@ func _input(e):
 					else:
 						place(i,spots[i],false)
 				LOOSE: open_part(i)
-		elif placed[i]>=OPEN and i in [0,3,GPU] and mounted[CASE] and Rect2(178,245,356,365).has_point(p):
+		elif placed[i]>=OPEN and i in [0,3,GPU] and mounted[CASE] and case_area().has_point(p):
 			mount(i)
 		elif not MAT.has_point(table_point(p)):
 			arrange()
 			say("Оставь деталь на зелёном коврике.")
-		elif i in [1,2] and placed[i]==LOOSE and mounted[0] and table_point(p).distance_to(CASE_CENTER)<180:
+		elif i in [1,2] and placed[i]==LOOSE and mounted[0] and case_area().has_point(p):
 			arrange()
 			if i==1 and progress!=2:
 				say("Сначала открой рычаг и рамку на плате.")

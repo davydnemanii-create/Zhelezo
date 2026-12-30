@@ -16,30 +16,35 @@ white = material('Shell','ecede2',.12,.26)
 aqua = material('LED','5bffdb')
 screen = material('LCD','14252c',.09,.3)
 group('Desk')
-box(0,0,-45,1550,1100,45,oak,9)
-for y in range(-475,520,164):
-    box(0,y,.04,1500,.75,.1,cocoa)
+box(0,0,-45,1820,1340,45,oak,9)
+for y in range(-615,633,164):
+    box(0,y,.04,1800,.75,.1,cocoa)
 # ESD mat, edge stitching and printed ruler.
-box(-70,-143,.1,824,444,5,black,2)
-box(-70,-143,5,821,441,1,felt,.42)
+box(0,-151,.1,1136,564,5,black,2)
+box(0,-151,5,1133,561,1,felt,.42)
+grid = material('Mat grid','2b5150',0,.84)
+for x in range(-525,550,25):
+    box(x,-146,6, .42,516,.05,grid)
+for y in range(-400,113,25):
+    box(0,y,6,1104,.42,.05,grid)
 for s in (-1,1):
-    box(-70,-143+s*207,6,792,1,.12,rule)
-    box(-70+396*s,-143,6,1,415,.12,rule)
-for i in range(157):
-    box(-460+i*5,-347,6,.6,10 if i%10==0 else (6 if i%2==0 else 3),.13,rule)
+    box(0,-151+s*267,6,1104,1,.12,rule)
+    box(552*s,-151,6,1,535,.12,rule)
+for i in range(217):
+    box(-540+i*5,-410,6,.6,10 if i%10==0 else (6 if i%2==0 else 3),.13,rule)
     if i%10==0:
-        text(str(i*5),-460+i*5,-336,6.2,6,rule)
-text('ESD   /   800',243,42,6.2,16,rule)
-for x in [-452,312]:
-    cyl(x,46,6,8,2,tin,.5)
-    cyl(x,46,8,4,2,carbon,.5)
+        text(str(i*5),-540+i*5,-398,6.2,7,rule)
+text('ESD   /   1100',463,93,6.2,16,rule)
+for x in [-535,535]:
+    cyl(x,94,6,8,2,tin,.5)
+    cyl(x,94,8,4,2,carbon,.5)
 # Rear work surface with a monitor, keyboard and mouse.
-box(-378,285,1,228,111,9,carbon,4)
-box(-378,290,8,37,34,123,black,3)
-group('Monitor',(-378,245,120))
-box(-378,245,15,382,21,210,black,6)
-box(-378,234,23,370,3,196,screen,1)
-box(-224,233,18,8,2,2,aqua)
+box(-440,285,1,228,111,9,carbon,4)
+box(-440,290,8,37,34,123,black,3)
+group('Monitor',(-440,245,120))
+box(-440,245,15,382,21,210,black,6)
+box(-440,234,23,370,3,196,screen,1)
+box(-286,233,18,8,2,2,aqua)
 group('Tools')
 box(-379,131,0,298,91,10,black,4)
 for j in range(5):
@@ -55,44 +60,50 @@ for r,h,m in [(24,10,black),(22,15,carbon),(18,19,carbon)]:
     box(-175,134,0,2*r,32+2*r,h,m,h*.45)
 box(-175,155,18,6,15,4,black,2)
 tube([(-175,172,4),(-172,191,6),(-161,203,6),(-144,221,5),(-149,246,6),(-230,312,4),(-376,308,4)],1.7,black)
+# Offset keyboard clear of the mat.
+for vertices, _, _ in parts['Tools'][1].values():
+    vertices[:] = [(x-65,y*.84+88,z) for x,y,z in vertices]
 # Tools, screw dish, precision driver, pliers and loose fasteners.
-for x in (-574,-532):
+for x in (-658,-616):
     tube([(x,-170,10),(x,21,10)],4,steel)
     tube([(x,-54,10),(x,38,10)],12,black)
     for j in range(8):
         tube([(x,-49+j*10,10),(x,-43+j*10,10)],12.5,carbon)
     tube([(x,28,10),(x,40,10)],13,orange)
     tube([(x,-175,10),(x,-161,10)],3,rubber,6)
-cyl(-553,-245,1,59,8,carbon,3,64)
-cyl(-553,-245,9,54,1,black,0,64)
+cyl(-637,-292,1,59,8,carbon,3,64)
+cyl(-637,-292,9,54,1,black,0,64)
 for i in range(14):
     a=i*2.4
     d=10+2.8*i
-    screw(-553+cos(a)*d,-245+sin(a)*d,10,5)
+    screw(-637+cos(a)*d,-292+sin(a)*d,10,5)
 for i in range(5):
-    tube([(382+i*8,-243,6),(382+i*8,-117,6),(394+i*8,-103,6),(425+i*8,-103,6)],3.3,tin)
-box(398,-178,0,54,39,13,orange,4)
+    tube([(600+i*8,-341,6),(600+i*8,-215,6),(612+i*8,-201,6),(643+i*8,-201,6)],3.3,tin)
+box(616,-276,0,54,39,13,orange,4)
+group('Pliers')
 for s in (-1,1):
-    tube([(527+s*14,-65,8),(527+s*5,-117,10),(527-s*22,-164,12)],6,tin)
-    tube([(527+s*22,-158,12),(527+s*31,-186,12),(527+s*29,-221,12),(527+s*25,-243,12)],11,black)
-    tube([(527+s*22,-154,12),(527+s*27,-169,12)],12,orange)
-screw(527,-128,14,9)
+    tube([(639+s*14,-65,8),(639+s*5,-117,10),(639-s*22,-164,12)],6,tin)
+    tube([(639+s*22,-158,12),(639+s*31,-186,12),(639+s*29,-221,12),(639+s*25,-243,12)],11,black)
+    tube([(639+s*22,-154,12),(639+s*27,-169,12)],12,orange)
+screw(639,-128,14,9)
+for vertices, _, _ in parts['Pliers'][1].values():
+    vertices[:] = [(x,y+130,z) for x,y,z in vertices]
 # Parcel tray and storage drawers.
 group('Dispatch')
-box(327,208,0,600,262,11,carbon,5)
-box(327,208,10,588,250,4,black,1)
-for x in (32,622):
-    box(x,205,10,7,254,28,carbon,2)
-for x in (179,327,474):
-    box(x,210,14,2,240,1,carbon)
+box(287,268,0,752,258,11,carbon,5)
+box(287,268,10,740,246,4,black,1)
+for x in (-84,658):
+    box(x,268,10,7,254,28,carbon,2)
 for i in range(4):
-    text(['PSU','MB','CPU','FAN'][i],104+i*147,99,14.2,15,tin)
+    box(66+i*147,268,14,2,240,1,carbon)
+for i, name in enumerate(['PSU','MB','CPU','FAN','GPU']):
+    text(name,-7+i*147,161,14.2,15,tin)
 for i in range(9):
     x = -118+i*97
-    box(x,408,0,96,118,86,carbon,3)
-    box(x,346,6,89,9,74,black,2)
-    box(x,331,41,65,25,7,tin,2)
-    box(x,339,16,46,2,14,cream)
+    box(x,472,0,96,118,86,carbon,3)
+    box(x,410,6,89,9,74,black,2)
+    box(x,395,41,65,25,7,tin,2)
+    box(x,403,16,46,2,14,cream)
 # Folded corrugated carton with split lid, tape and label.
 group('Parcel')
 box(0,0,0,132,148,4,boxboard,1)

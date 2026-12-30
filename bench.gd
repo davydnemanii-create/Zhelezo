@@ -19,7 +19,7 @@ const FRAME_EDGE = Vector3(0, 0, 51)
 const TARGETS = [Vector2.ZERO, Vector2(-10,-10), Vector2(10,-10), Vector2(10,10), Vector2(-10,10)]
 const DROP = Vector3(0, 7.62, 0)
 const HEADER = Vector3(45, 7, -68)
-const AMBER = Color("ffbc60")
+const AMBER = Color("ffc16a")
 const IVORY = Color("f2f4f6")
 const MUTED = Color("b3bfc9")
 const PANEL = Color("171e25")
@@ -137,19 +137,43 @@ func button_at(x,y,w,value,callback,accent=false) -> Button:
 	b.position = Vector2(x,y)
 	b.size = Vector2(w,42)
 	b.text = value
-	for state in ["normal","hover","pressed","focus"]:
+	b.pivot_offset = b.size*.5
+	b.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	b.add_theme_constant_override("h_separation",9)
+	b.add_theme_font_size_override("font_size",15)
+	if value=="К столу":
+		b.icon = preload("res://icons/back.svg")
+	for state in ["normal","hover","pressed","hover_pressed","focus"]:
 		var style := StyleBoxFlat.new()
-		style.bg_color = AMBER if accent else DIM
-		if state == "hover":
-			style.bg_color = style.bg_color.lightened(.15)
-		if state == "pressed":
+		var pressed = state in ["pressed","hover_pressed"]
+		style.bg_color = AMBER if accent else Color("253644")
+		style.border_color = Color("ffdb93") if accent else Color("425868")
+		style.set_border_width_all(1)
+		style.set_corner_radius_all(10)
+		style.content_margin_left = 13
+		style.content_margin_right = 13
+		style.shadow_color = Color(0,0,0,.23)
+		style.shadow_size = 3
+		style.shadow_offset = Vector2(0,2)
+		if state=="hover":
+			style.bg_color = Color("ffce87") if accent else Color("314b58")
+			style.border_color = Color("ffe1a2") if accent else Color("71cfc0")
+		if pressed:
 			style.bg_color = style.bg_color.darkened(.15)
-		if state == "focus":
+			style.shadow_size = 0
+		if state=="focus":
 			style.draw_center = false
-			style.set_border_width_all(1)
-		style.set_corner_radius_all(6)
+			style.shadow_size = 0
+			style.border_color = Color("a3f5df")
+			style.set_border_width_all(2)
 		b.add_theme_stylebox_override(state,style)
-		b.add_theme_color_override("font_color" if state=="normal" else "font_"+state+"_color",PANEL if accent else IVORY)
+		var prefix = "" if state=="normal" else state+"_"
+		b.add_theme_color_override("font_"+prefix+"color",PANEL if accent else IVORY)
+		b.add_theme_color_override("icon_"+state+"_color",PANEL if accent else Color("85e3cf"))
+	b.button_down.connect(func(): b.scale = Vector2(.975,.96))
+	b.button_up.connect(func():
+		b.create_tween().set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT).tween_property(b,"scale",Vector2.ONE,.13)
+	)
 	b.pressed.connect(callback)
 	hud.add_child(b)
 	return b
