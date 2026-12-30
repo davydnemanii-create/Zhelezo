@@ -63,14 +63,13 @@ var speak := true
 var preview: Node3D
 var swatches := Node3D.new()
 var transition := CanvasLayer.new()
-var bot
+const Vintik = preload("res://vintik.gd")
 var save_enabled := true
 var previous_mode := ""
 var answer: Label
 var beacon: Label
 var pointed := -1
 var question: LineEdit
-var send: Button
 var picked := -1
 
 
@@ -81,8 +80,6 @@ func _ready():
 	bench.changed.connect(sync_bench)
 	bench.leave.connect(back)
 	bench.ask.connect(chat)
-	bot = preload("res://vintik.gd").new()
-	add_child(bot)
 	desk()
 
 func setup_room():
@@ -231,9 +228,12 @@ func sync_bench():
 	speak = bench.hints
 	save_game()
 
-func save_game():
+func slot_path(slot):
+	return save_path if slot==0 else save_path.get_basename()+"-slot-%d.json"%slot
+
+func save_game(slot=0):
 	if not save_enabled:
-		return
+		return false
 	var dots := []
 	for d in bench.dots:
 		dots.append([d.pos.x,d.pos.y,d.diameter])
@@ -242,39 +242,64 @@ func save_game():
 		coords.append([pos.x,pos.y])
 	var data = {"choices":choices,"mounted":mounted,"watts":watts,"items":placed,"spots":coords,"eta":arrival,"progress":progress,"prep":prep,"hints":speak,
 		"turns":bench.turns,"screws":bench.screw_turns,"last":bench.last,"paste":dots}
-	var f = FileAccess.open(save_path,FileAccess.WRITE)
-	if f:
-		f.store_string(JSON.stringify(data))
+	data.saved = Time.get_datetime_string_from_system(false,true).left(16)
+	data.balance = balance()
+	var path = slot_path(slot)
+	var temp = path+".tmp"
+	var f = FileAccess.open(temp,FileAccess.WRITE)
+	if not f:
+		return false
+	f.store_string(JSON.stringify(data))
+	f.flush()
+	var written = f.get_error()==OK
+	f.close()
+	return written and DirAccess.rename_absolute(temp,path)==OK
 
-func restore():
-	if not save_enabled or not FileAccess.file_exists(save_path):
-		return
-	var f = FileAccess.open(save_path,FileAccess.READ)
+func read_save(slot):
+	var path = slot_path(slot)
+	if not save_enabled or not FileAccess.file_exists(path):
+		return {}
+	var f = FileAccess.open(path,FileAccess.READ)
 	if not f or f.get_length()>16384:
-		return
+		return {}
 	var data = JSON.parse_string(f.get_as_text())
 	if not data is Dictionary:
-		return
+		return {}
 	for key in ["items","spots","eta","screws","paste"]:
 		if not data.get(key) is Array:
-			return
+			return {}
 	var count = data.items.size()
-	if count not in [4,TITLE.size()] or data.spots.size()!=count or data.eta.size()!=count or data.screws.size()!=2:
-		return
+	if (slot>0 and count!=TITLE.size()) or count not in [4,TITLE.size()] or data.spots.size()!=count or data.eta.size()!=count or data.screws.size()!=2:
+		return {}
 	var numbers = data.items+data.eta+data.screws
 	for key in ["turns","last","progress","prep"]:
 		numbers.append(data.get(key))
 	for pair in data.spots:
 		if not pair is Array or pair.size()!=2:
-			return
+			return {}
 		numbers.append_array(pair)
 	for dot in data.paste:
 		if not dot is Array or dot.size()!=3:
-			return
+			return {}
 		numbers.append_array(dot)
 	for value in numbers:
 		if typeof(value) not in [TYPE_INT,TYPE_FLOAT] or not is_finite(value):
-			return
+			return {}
+	if count==TITLE.size():
+		for key in ["choices","mounted"]:
+			if not data.get(key) is Array or data[key].size()!=count:
+				return {}
+		for n in count:
+			if typeof(data.choices[n]) not in [TYPE_INT,TYPE_FLOAT] or float(data.choices[n]) not in [0.,1.] or not data.mounted[n] is bool:
+				return {}
+	return data
+
+func restore(slot=0):
+	var data = read_save(slot)
+	if data.is_empty():
+		return false
+	clear_work()
+	var count = data.items.size()
 	for i in count:
 		placed[i] = clampi(int(data.items[i]),SHOP,LOOSE)
 		spots[i] = Vector2(data.spots[i][0],data.spots[i][1]).clamp(MAT.position,MAT.end)
@@ -282,14 +307,10 @@ func restore():
 	watts = 650 if data.get("watts")==650 else 300
 	choices[3] = int(watts==650)
 	if count==TITLE.size():
-		for key in ["choices","mounted"]:
-			if not data.get(key) is Array or data[key].size()!=count:
-				continue
-			for i in [0,3,CASE,GPU]:
-				if key=="choices" and i>=CASE:
-					choices[i] = int(data.choices[i]==1)
-				elif key=="mounted":
-					mounted[i] = placed[i]==LOOSE and data.mounted[i]==true
+		for i in [0,3,CASE,GPU]:
+			if i>=CASE:
+				choices[i] = int(data.choices[i])
+			mounted[i] = placed[i]==LOOSE and data.mounted[i]
 		mounted[CASE] = placed[CASE]==LOOSE
 		mounted[0] = mounted[0] and mounted[CASE]
 		mounted[3] = mounted[3] and mounted[CASE]
@@ -314,6 +335,7 @@ func restore():
 			bench.release_hold()
 	if progress==14:
 		bench.imprint()
+	return true
 
 func blend_view():
 	if DisplayServer.get_name()=="headless" or Engine.get_frames_drawn()<2:
@@ -365,7 +387,7 @@ func desk():
 	beacon.add_theme_constant_override("outline_size",7)
 	beacon.add_theme_color_override("font_outline_color",Color("121b21"))
 	beacon.hide()
-	btn(1146,18,108,"Заново",confirm_reset)
+	btn(1090,18,164,"Сохранения",saves)
 	refresh_message()
 
 func stop_motion(i):
@@ -550,17 +572,70 @@ func btn(x,y,w,value,cb,accent=false):
 	b.reparent(layer,false)
 	return b
 
-func confirm_reset():
-	mode = "reset"
+func saves(note=""):
+	if dragging>=0:
+		return
+	mode = "saves"
 	new_layer()
-	panel(0,0,1280,720,Color(0,0,0,.6))
-	panel(364,214,552,292,SHELL)
-	txt(400,248,480,52,"Освободить мастерскую?",25,Color.WHITE,true)
-	txt(400,314,470,96,"Заказы и сборка будут сброшены. На счёте снова будет 1300 игровых долларов.",18,PALE)
-	btn(400,424,198,"Отмена",desk)
-	btn(632,424,238,"Начать заново",reset,true)
+	panel(0,0,1280,720,Color(0,0,0,.61))
+	panel(185,56,910,608,SHELL)
+	txt(224,86,420,46,"Сохранения",30,Color.WHITE,true)
+	btn(752,84,167,"Новая сборка",confirm_slot.bind("new",0))
+	btn(935,84,122,"К столу",desk)
+	txt(226,145,832,40,"Текущая сборка сохраняется автоматически. Здесь можно оставить отдельные копии.",17,PALE)
+	for slot in range(1,5):
+		var data = read_save(slot)
+		var exists = FileAccess.file_exists(slot_path(slot))
+		var y = 199+(slot-1)*98
+		panel(224,y,832,84,Color("233039"))
+		txt(244,y+24,62,40,"%02d" % slot,24,GOLD,true)
+		var title = "Файл повреждён" if exists else "Свободная ячейка"
+		if not data.is_empty():
+			title = "Без корпуса" if data.items[CASE]==SHOP else Catalog.entry(CASE,int(data.choices[CASE])).short
+			title += "   /   $%s" % str(data.get("balance","?"))
+			txt(309,y+45,385,31,"%s    ·    Куплено %d из 6" % [str(data.get("saved","")).left(16),6-data.items.count(float(SHOP))],15,PALE)
+		txt(309,y+(24 if data.is_empty() else 13),382,35,title,19,Color.WHITE,true)
+		btn(701,y+21,160,"Записать" if exists else "Сохранить",confirm_slot.bind("save",slot) if exists else apply_slot.bind("save",slot),not exists)
+		if not data.is_empty():
+			btn(876,y+21,160,"Загрузить",confirm_slot.bind("load",slot),true)
+	txt(226,604,820,42,note if note!="" else "Загрузка и новая сборка меняют только автосохранение.",16,GOLD)
 
-func reset():
+func confirm_slot(action,slot):
+	mode = "confirm"
+	new_layer()
+	panel(0,0,1280,720,Color(0,0,0,.65))
+	panel(350,212,580,296,SHELL)
+	var title = "Начать новую сборку?" if action=="new" else ("Загрузить ячейку %d?" if action=="load" else "Заменить ячейку %d?") % slot
+	txt(388,248,512,52,title,25,Color.WHITE,true)
+	var notice = "Текущая сборка в автосохранении будет заменена. Сохрани её в отдельной ячейке, если хочешь вернуться."
+	if action=="save":
+		notice = "Предыдущая копия в этой ячейке будет заменена текущей сборкой."
+	txt(388,311,504,100,notice,18,PALE)
+	btn(388,428,208,"Отмена",saves)
+	btn(628,428,264,{"save":"Заменить","load":"Загрузить","new":"Начать"}[action],apply_slot.bind(action,slot),true)
+
+func apply_slot(action,slot):
+	if action=="save":
+		saves("Сборка сохранена в ячейке %d." % slot if save_game(slot) else "Не удалось записать файл. Проверь свободное место.")
+		return
+	if action=="new":
+		clear_work()
+	elif not restore(slot):
+		saves("Не удалось прочитать эту ячейку. Текущая сборка сохранена.")
+		return
+	var written = save_game()
+	desk()
+	if not written:
+		say("Автосохранение не записано. Проверь свободное место.")
+	elif action=="load":
+		say("Загружена сборка из ячейки %d." % slot)
+
+func clear_work():
+	working = false
+	speak = true
+	arrival.fill(0.)
+	bench.prepared = 0
+	bench.hints = true
 	mounted.fill(false)
 	choices.fill(0)
 	testing = false
@@ -573,8 +648,6 @@ func reset():
 	until = 0
 	bench.stocked = [true,true,true]
 	bench.restart()
-	save_game()
-	desk()
 
 func storefront():
 	var idx = CASE if placed[CASE]==SHOP else placed.find(SHOP)
@@ -863,7 +936,7 @@ func table_point(p):
 	return Vector2(world.x,world.z)
 
 func pick(p):
-	if p.y>=630 or Rect2(1146,18,108,42).has_point(p):
+	if p.y>=630 or Rect2(1090,18,164,42).has_point(p):
 		return -1
 	for i in [CASE,3,2,1,GPU,0]:
 		if installed(i) or placed[i]<TRAY:
@@ -921,9 +994,11 @@ func _process(dt):
 
 func _input(e):
 	if e is InputEventKey and e.pressed and not e.echo and e.keycode==KEY_ESCAPE:
-		if mode=="chat" or mode=="settings":
+		if mode=="chat":
 			close_chat()
-		elif mode in ["shop","reset","test"] or (mode=="bench" and bench.drag==""):
+		elif mode=="confirm":
+			saves()
+		elif mode in ["shop","saves","test"] or (mode=="bench" and bench.drag==""):
 			back()
 		elif dragging>=0:
 			dragging = -1
@@ -1092,15 +1167,13 @@ func refund():
 func chat():
 	if bench.blocked or dragging!=-1 or (mode=="test" and testing):
 		return
-	if mode!="settings":
-		previous_mode = mode
+	previous_mode = mode
 	mode = "chat"
 	bench.paused = true
 	new_layer()
 	panel(0,0,1280,720,Color(0,0,0,.6))
 	panel(284,86,712,548,SHELL)
 	txt(322,119,264,52,"Винтик",30,GOLD,true)
-	btn(630,118,180,"Настроить Gemini",settings)
 	btn(830,118,127,"Закрыть",close_chat)
 	var history := ScrollContainer.new()
 	history.position = Vector2(322,190)
@@ -1120,10 +1193,8 @@ func chat():
 	question.max_length = 360
 	question.text_submitted.connect(submit)
 	layer.add_child(question)
-	send = btn(811,523,146,"Спросить",func(): submit(question.text),true)
-	txt(322,585,627,32,"Локальные подсказки без ИИ" if bot.key.is_empty() else "Вопрос и состояние сборки отправляются в Gemini",15,PALE)
-	if not bot.answered.is_connected(show_answer):
-		bot.answered.connect(show_answer)
+	btn(811,523,146,"Спросить",func(): submit(question.text),true)
+	txt(322,585,627,32,"Спроси про сокет, пасту, крепления или выбор видеокарты.",15,PALE)
 	question.grab_focus()
 
 func context_advice():
@@ -1132,13 +1203,11 @@ func context_advice():
 	return guidance()
 
 func submit(value):
-	if value.strip_edges().is_empty() or send.disabled or mode!="chat":
+	if value.strip_edges().is_empty() or mode!="chat":
 		return
-	send.disabled = true
-	answer.text = "Думаю…"
 	var catalog = {}
 	for i in TITLE.size():
-		catalog[IDS[i]] = {"name":product_name(i),"state":status(i),"price":price(i),"description":Catalog.notes(i,entry(i))}
+		catalog[IDS[i]] = {"name":product_name(i),"state":status(i)}
 	var error = last_fault if previous_mode=="test" else (bench.feedback.text if working else "")
 	var fit = "Начни с корпуса. Сравни предел длины карты в его описании с длиной видеокарты."
 	if placed[CASE]!=SHOP:
@@ -1146,20 +1215,13 @@ func submit(value):
 		if placed[GPU]!=SHOP:
 			fit += " У тебя %s, длина %d мм. " % [product_name(GPU),entry(GPU).length]
 			fit += "По длине подходит. Ставь в верхний слот PCIe на плате." if fits(choices[GPU]) else "Не войдёт. Верни её через раздел видеокарт."
-	bot.ask(value,{"catalog":catalog,"fit":fit,"balance":balance(),"advice":context_advice(),"cooler_preparation":prep,
-		"error":error,"board":bench.lesson.steps[progress][0],"screen":previous_mode,"paste_dots":bench.dots.size()})
-
-func show_answer(value,source,_part):
-	if mode!="chat":
-		return
-	send.disabled = false
-	answer.text = source+"\n"+value
+	var reply = Vintik.ask(value,{"catalog":catalog,"fit":fit,"advice":context_advice(),"error":error})
+	answer.text = reply.text
 	answer.get_parent().scroll_vertical = 0
-	pointed = IDS.find(_part)
+	pointed = IDS.find(reply.target)
 	question.clear()
 
 func close_chat():
-	bot.cancel_request()
 	if previous_mode=="bench":
 		mode = "bench"
 		layer.hide()
@@ -1183,37 +1245,3 @@ func close_chat():
 			beacon.show()
 			beacon.create_tween().tween_property(beacon,"modulate:a",0.,1.).set_delay(4.)
 	pointed = -1
-
-func settings():
-	bot.cancel_request()
-	mode = "settings"
-	new_layer()
-	panel(0,0,1280,720,Color(0,0,0,.6))
-	panel(284,68,712,588,SHELL)
-	txt(322,96,622,50,"Gemini для разработки",27,Color.WHITE,true)
-	txt(322,161,635,200,"Только для взрослых разработчиков в разрешённых регионах. Не подключай к игре для несовершеннолетних или если они могут получить к ней доступ. Для пользователей ЕЭЗ, Великобритании и Швейцарии нужен платный тариф.\n\nВ Google уйдут твой вопрос и состояние сборки. Бесплатный тариф допускает использование данных для улучшения сервисов. Не вводи личные данные.",16,PALE)
-	btn(322,363,238,"Условия Google",func(): OS.shell_open("https://ai.google.dev/gemini-api/terms"))
-	var confirm = CheckBox.new()
-	confirm.text = "Мне есть 18 лет, условия использования выполняются"
-	confirm.position = Vector2(322,419)
-	layer.add_child(confirm)
-	var secret = LineEdit.new()
-	secret.secret = true
-	secret.max_length = 180
-	secret.placeholder_text = "Ключ Gemini API только на этот запуск"
-	secret.position = Vector2(322,470)
-	secret.size = Vector2(635,44)
-	layer.add_child(secret)
-	var enable = btn(762,554,195,"Подключить",func():
-		bot.key = secret.text.strip_edges()
-		secret.clear()
-		chat(),true)
-	enable.disabled = true
-	var validate = func(_value):
-		enable.disabled = not confirm.button_pressed or secret.text.strip_edges().length()<12
-	secret.text_changed.connect(validate)
-	confirm.toggled.connect(validate)
-	btn(322,554,148,"Назад",chat)
-	btn(487,554,245,"Отключить и забыть ключ",func():
-		bot.key = ""
-		chat())

@@ -113,6 +113,7 @@ func start():
 	w.save_path = "user://workshop-test.json"
 	w.save_enabled = true
 	w.save_game()
+	check(w.save_game(1),"Write first snapshot")
 	w.save_enabled = false
 	var resumed = factory.instantiate()
 	root.add_child(resumed)
@@ -130,10 +131,11 @@ func start():
 	file.store_string(JSON.stringify(legacy))
 	file.close()
 	resumed.save_enabled = false
-	resumed.reset()
+	resumed.clear_work()
 	resumed.save_enabled = true
 	resumed.restore()
 	check(resumed.placed[4]==w.SHOP and resumed.progress==6 and resumed.placed[0]==w.LOOSE,"Older save migration")
+	check(resumed.restore(1) and resumed.restore(1) and resumed.bench.dots.size()==1,"Reload paste without duplication")
 	resumed.queue_free()
 	await process_frame
 	w.bench.cam.make_current()
@@ -162,8 +164,6 @@ func start():
 	w.submit("Почему не работает?")
 	check("300" in w.answer.text,"Offline advice")
 	await snap("vintik")
-	w.settings()
-	await snap("settings")
 	w.close_chat()
 	w.refund()
 	check(w.placed[3]==w.SHOP and w.balance()==w.BUDGET-55-480-560,"Refund")
@@ -190,13 +190,12 @@ func start():
 	w.bench.act()
 	w.bench.act()
 	check(w.bench.step==9,"Allow deliberately skipping paste")
-	var result = {"reply":"Тест","part_ids":["cpu"],"highlight_id":"cpu"}
-	for ok in [true,false]:
-		if not ok:
-			result.part_ids=["fake"]
-		var body = JSON.stringify({"candidates":[{"finishReason":"STOP","content":{"parts":[{"text":JSON.stringify(result)}]}}]})
-		check(w.bot.parse_reply(body).is_empty()!=ok,"Gemini validation")
-	w.reset()
+	w.save_enabled = true
+	w.saves()
+	w.apply_slot("save",1)
+	w.confirm_slot("new",0)
+	w.apply_slot("new",0)
+	check(w.balance()==w.BUDGET and w.bench.dots.is_empty(),"New game")
 	w.buy(4,1)
 	w.arrival[4] = 0
 	w.deliver()
@@ -220,5 +219,16 @@ func start():
 	w.mount(5)
 	check(w.mounted[5],"Short GPU fits")
 	await snap("white")
+	w.apply_slot("save",2)
+	await snap("saves")
+	w.confirm_slot("load",1)
+	w.apply_slot("load",1)
+	check(w.choices[4]==0 and w.choices[5]==1 and w.mounted[5] and w.watts==650 and w.progress==13,"Load first build")
+	w.apply_slot("load",2)
+	check(w.choices[4]==1 and w.choices[5]==0 and w.mounted[5] and w.placed[3]==w.SHOP,"Load second build")
+	w.confirm_slot("save",1)
+	w.saves()
+	check(w.read_save(1).progress==13,"Cancel overwrite")
+	w.save_enabled = false
 	print("Workshop failures: ",errors)
 	quit(1 if errors else 0)
