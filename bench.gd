@@ -290,6 +290,31 @@ func targets() -> Array:
 		12: return [HEADER]
 	return []
 
+var reduced := false
+var sensitivity := 1.
+var approach_tween: Tween
+
+func approach(start):
+	if approach_tween:
+		approach_tween.kill()
+	if reduced:
+		position_camera(1.)
+		return
+	var target_step = step
+	var from_pitch = 1.34
+	var move = func(t):
+		if step!=target_step or paused:
+			approach_tween.kill()
+			return
+		view_focus = start.lerp(focus,t)
+		view_distance = lerpf(740.,distance,t)
+		view_pitch = lerpf(from_pitch,pitch,t)
+		view_yaw = lerp_angle(0.,yaw,t)
+		position_camera(0.)
+	move.call(0.)
+	approach_tween = create_tween().set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
+	approach_tween.tween_method(move,0.,1.,.66)
+
 var view_yaw := 0.
 var view_pitch := 1.
 var view_distance := 180.
@@ -649,8 +674,8 @@ func click_part(p):
 	enter(step+1)
 
 func _process(dt):
-	if not paused and drag=="" and holding<0:
-		position_camera(1.-exp(-dt*(22. if orbiting or moving_view else 10.)))
+	if not paused and drag=="" and holding<0 and (not approach_tween or not approach_tween.is_running()):
+		position_camera(1. if reduced else 1.-exp(-dt*(22. if orbiting or moving_view else 10.)))
 	if err_time>0:
 		err_time -= dt
 		if err_time<=0:
@@ -704,8 +729,8 @@ func _input(event):
 		if drag!="":
 			move_part(pointer)
 		elif orbiting:
-			yaw -= event.relative.x*.009
-			pitch = clampf(pitch+event.relative.y*.009,-1.56,1.56)
+			yaw -= event.relative.x*.009*sensitivity
+			pitch = clampf(pitch+event.relative.y*.009*sensitivity,-1.56,1.56)
 		elif moving_view:
 			focus += (cam.basis.y*event.relative.y-cam.basis.x*event.relative.x)*distance*.001
 		hover = closest(pointer)

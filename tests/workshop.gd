@@ -71,6 +71,15 @@ func press_f11():
 		Input.parse_input_event(event)
 	await create_timer(.45).timeout
 
+func patch_cable(i,port):
+	var start = Vector2(960,270+(i-5 if i>=5 else mini(i,3))*68)
+	point(start,true)
+	var dest = w.inside.pin(port)
+	var motion = InputEventMouseMotion.new()
+	motion.position = dest
+	w._input(motion)
+	point(dest,false)
+
 func start():
 	w = factory.instantiate()
 	root.add_child(w)
@@ -85,7 +94,20 @@ func start():
 	var edge = w.free_spot(3,true,Vector2(474,340))
 	check(edge==Vector2(474,340),"Outer mat accepts a parcel")
 	check(w.pick(w.camera.unproject_position(w.set3d.Vintik.global_position))==7,"Robot hotspot")
+	var esc = InputEventKey.new()
+	esc.pressed = true
+	esc.keycode = KEY_ESCAPE
+	w._input(esc)
+	check(w.mode=="settings","Settings via Escape")
+	await snap("options")
+	w.options.choose("reduced",1)
+	w.options.close()
+	check(w.mode=="desk" and w.bench.reduced,"Reduced motion")
+	w.options.open()
+	w.options.choose("reduced",0)
+	await w.options.close()
 	point(Vector2(250,85),true)
+	await create_timer(.63).timeout
 	check(w.mode=="shop","Click monitor")
 	await snap("catalog")
 	w.buy(0)
@@ -108,7 +130,12 @@ func start():
 	await open_box(0)
 	check(w.mounted[0],"Mounted board")
 	check(w.pick(w.camera.unproject_position(w.mount_point(0)))==0,"Board hotspot")
-	w.open_part(0)
+	point(w.camera.unproject_position(w.mount_point(0)),true)
+	check(w.mode=="inspect","Inspect from desk")
+	await create_timer(.75).timeout
+	await snap("look")
+	w.inside.work_on_board()
+	await create_timer(.72).timeout
 	w.bench.enter(2)
 	check(w.bench.missing==1 and not w.bench.parts.CPU.visible,"Absent CPU")
 	await snap("waiting")
@@ -174,9 +201,40 @@ func start():
 	await snap("assembled")
 	point(w.camera.unproject_position(w.objects[3].get_node("Rating").global_position),true)
 	check(w.mode=="test","Click installed PSU")
+	check("ATX" in w.fault(),"Missing ATX")
+	w.start_test(240)
+	check(not w.testing and "ATX" in w.report.text,"No start without power")
+	w.inside.open_view()
+	await create_timer(.8).timeout
+	await snap("cables")
+	patch_cable(0,0)
+	check("Чёрный" in w.fault(),"Missing EPS")
+	patch_cable(4,1)
+	check(not w.inside.connected[1] and "16 контактов" in w.inside.message.text,"Wrong cable")
+	for i in [1,2,4]:
+		patch_cable(i,i)
+	check("Кнопка" in w.inside.fault(),"Missing power switch")
+	await snap("wired")
+	w.inside.open_view(true)
+	await create_timer(.76).timeout
+	await snap("front")
+	patch_cable(5,5)
+	check(w.inside.fault()=="","Wire up machine")
+	w.inside.take(6)
+	w.inside.rotate_plug()
+	w.inside.connect_at(w.inside.pin(6))
+	check(w.inside.flipped[0] and "загорится" in w.inside.message.text,"LED polarity")
+	w.inside.take(6)
+	for i in [6,7,8]:
+		patch_cable(i,i)
+	check(not w.inside.flipped[0],"Correct LED")
+	await snap("front-done")
+	w.inside.test_or_shop()
 	w.start_test(240)
 	w.run_load(2.4)
 	check(w.last_fault.is_empty(),"Office load should work on 300W")
+	check("горит" in w.power_led.text and "горит" in w.disk_led.text,"Front panel indicators")
+	await snap("leds")
 	w.start_test(500)
 	w.run_load(2.4)
 	check("300" in w.last_fault,"Overload")
@@ -195,6 +253,12 @@ func start():
 	w.deliver()
 	await open_box(3)
 	w.open_part(3)
+	check("ATX" in w.fault(),"Rewire replacement power supply")
+	w.inside.open_view()
+	await create_timer(.8).timeout
+	for i in [0,1,2,4]:
+		patch_cable(i,i)
+	w.inside.test_or_shop()
 	w.start_test(500)
 	w.run_load(2.4)
 	check(w.last_fault.is_empty(),"New power supply")
@@ -241,11 +305,19 @@ func start():
 	w.mount(5)
 	check(w.mounted[5],"Short GPU fits")
 	await snap("white")
+	w.placed[3] = w.LOOSE
+	w.mount(3)
+	w.inside.open_view()
+	await create_timer(.74).timeout
+	patch_cable(3,1)
+	check("разводка" in w.inside.message.text and not w.inside.connected[1],"PCIe vs EPS")
+	w.inside.test_or_shop()
+	w.refund()
 	w.apply_slot("save",2)
 	await snap("saves")
 	w.confirm_slot("load",1)
 	w.apply_slot("load",1)
-	check(w.choices[4]==0 and w.choices[5]==1 and w.mounted[5] and w.watts==650 and w.progress==13,"Load first build")
+	check(w.choices[4]==0 and w.choices[5]==1 and w.mounted[5] and w.watts==650 and w.progress==13 and w.inside.connected[4],"Load first build")
 	w.apply_slot("load",2)
 	check(w.choices[4]==1 and w.choices[5]==0 and w.mounted[5] and w.placed[3]==w.SHOP,"Load second build")
 	w.confirm_slot("save",1)

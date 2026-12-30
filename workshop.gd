@@ -25,6 +25,8 @@ var last_fault := ""
 var pulse: ColorRect
 var bar: ColorRect
 var report: Label
+var power_led: Label
+var disk_led: Label
 var test_clock := 0.0
 var test_fault := ""
 const CONTENTS = [["PCB","Socket","Frame","Cover","Lever","Bars"],["CPU"],["Tower","West","East","Shield","Fan","Cable"]]
@@ -70,6 +72,9 @@ var preview: Node3D
 var swatches := Node3D.new()
 var transition := CanvasLayer.new()
 const Vintik = preload("res://vintik.gd")
+var options = preload("res://options.gd").new()
+var inside = preload("res://case_view.gd").new()
+var monitor_move: Tween
 var save_enabled := true
 var previous_mode := ""
 var answer: Label
@@ -86,6 +91,10 @@ func _ready():
 		InputMap.action_add_event("ui_toggle_fullscreen",key)
 	save_enabled = not OS.get_cmdline_user_args().has("--test-workshop")
 	setup_room()
+	add_child(options)
+	options.setup(self)
+	room.add_child(inside)
+	inside.setup(self)
 	restore()
 	bench.changed.connect(sync_bench)
 	bench.leave.connect(back)
@@ -255,6 +264,8 @@ func save_game(slot=0):
 		"turns":bench.turns,"screws":bench.screw_turns,"last":bench.last,"paste":dots}
 	data.saved = Time.get_datetime_string_from_system(false,true).left(16)
 	data.balance = balance()
+	data.power = inside.connected
+	data.polarity = inside.flipped
 	var path = slot_path(slot)
 	var temp = path+".tmp"
 	var f = FileAccess.open(temp,FileAccess.WRITE)
@@ -332,6 +343,7 @@ func restore(slot=0):
 			if placed[i]>=BOX:
 				# Separate the old positions so they cannot block one another.
 				spots[i] = [Vector2(34,29),Vector2(25,270),Vector2(238,22),Vector2(244,249)][i]
+	inside.restore(data.get("power",[]),data.get("polarity",[]))
 	progress = clampi(int(data.get("progress",0)),0,14)
 	prep = clampi(int(data.get("prep",0)),0,2)
 	speak = bool(data.get("hints",true))
@@ -349,7 +361,7 @@ func restore(slot=0):
 	return true
 
 func blend_view():
-	if DisplayServer.get_name()=="headless" or Engine.get_frames_drawn()<2:
+	if options.reduced or DisplayServer.get_name()=="headless" or Engine.get_frames_drawn()<2:
 		return
 	var frame = get_viewport().get_texture().get_image()
 	if not frame or frame.is_empty():
@@ -369,6 +381,10 @@ func toggle_fullscreen():
 	window.mode = Window.MODE_WINDOWED if window.mode in [Window.MODE_FULLSCREEN,Window.MODE_EXCLUSIVE_FULLSCREEN] else Window.MODE_FULLSCREEN
 
 func desk():
+	var retreat = mode=="inspect" and not inside.animating
+	if monitor_move:
+		monitor_move.kill()
+	inside.leave()
 	if mode in ["bench","shop"]:
 		blend_view()
 	swatches.hide()
@@ -380,8 +396,10 @@ func desk():
 	bench.hud.hide()
 	bench.paused = true
 	room.show()
-	camera.size = DESK_VIEW
-	camera.position.z = 1045
+	inside.show()
+	inside.camera_pose(0.)
+	if retreat:
+		inside.fly(false)
 	camera.make_current()
 	furniture.show()
 	for item in stock:
@@ -392,15 +410,20 @@ func desk():
 	panel(0,TOOLBAR_Y,1280,2,Color("3c5057"))
 	txt(24,650,110,22,"БАЛАНС",13,PALE,true)
 	txt(23,671,110,38,"$%d" % balance(),23,GOLD,true)
-	btn(135,657,146,"Магазин",storefront,true).icon = preload("res://icons/shop.svg")
+	btn(135,657,146,"Магазин",approach_monitor,true).icon = preload("res://icons/shop.svg")
 	btn(293,657,156,"Посылки  %d" % placed.count(TRAY),collect).icon = preload("res://icons/parcel.svg")
 	panel(468,655,1,46,Color("354854"))
 	var ask = btn(488,657,124,"Винтик",chat)
 	ask.icon = preload("res://icons/bot.svg")
 	ask.tooltip_text = "Задать вопрос Винтику"
-	bubble = txt(628,644,388,70,"",15,PALE)
+	bubble = txt(628,640,337,79,"",17 if options.large else 15,PALE)
+	bubble.add_theme_constant_override("line_spacing",0)
 	bubble.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	btn(1032,657,157,"Сохранения",saves).icon = preload("res://icons/save.svg")
+	btn(976,657,153,"Сохранения",saves).icon = preload("res://icons/save.svg")
+	var gear = btn(1138,657,54,"",options.open)
+	gear.icon = preload("res://icons/gear.svg")
+	gear.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	gear.tooltip_text = "Настройки   /   Esc"
 	var expand = btn(1201,657,56,"",toggle_fullscreen)
 	expand.icon = preload("res://icons/expand.svg")
 	expand.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -438,6 +461,8 @@ func stop_motion(i):
 
 func glide(i,obj,start,turn,scale_from):
 	stop_motion(i)
+	if options.reduced:
+		return
 	var t = create_tween().set_parallel().set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
 	travel[i] = t
 	var finish = obj.global_position
@@ -459,6 +484,7 @@ func mount_point(i):
 	return socket
 
 func arrange():
+	inside.sync()
 	for i in TITLE.size():
 		stop_motion(i)
 		var box = pack[i]
@@ -519,6 +545,7 @@ func update_enclosure():
 	enclosure.set_meta("step",bench.step)
 	for node in enclosure.get_children():
 		node.free()
+	inside.mirror(enclosure)
 	for i in [CASE,3,GPU]:
 		if mounted[i]:
 			var node = objects[i].duplicate()
@@ -562,6 +589,7 @@ func open_part(i):
 		show_product(2)
 		return
 	blend_view()
+	inside.leave()
 	working = true
 	mode = "bench"
 	cooler_only = i==2 and prep<2
@@ -577,10 +605,7 @@ func open_part(i):
 	bench.cam.make_current()
 	enclosure.set_meta("step",-1)
 	bench.enter(7 if cooler_only else progress)
-	bench.view_focus = Vector3(38,52,55) if not cooler_only else bench.focus
-	bench.view_distance = 630.
-	bench.view_pitch = 1.
-	bench.view_yaw = .08
+	bench.approach(bench.focus if cooler_only else socket_offset(choices[CASE])+Vector3.UP*35)
 
 func back():
 	if bench.blocked:
@@ -598,6 +623,11 @@ func new_layer():
 	layer = Control.new()
 	layer.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	ui.add_child(layer)
+	if not options.reduced and mode in ["settings","saves","confirm","chat","test","inspect","shop"]:
+		var t = layer.create_tween().set_parallel().set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+		t.tween_property(layer,"modulate:a",1.,.21).from(0.)
+		if mode!="inspect":
+			t.tween_property(layer,"position:y",0.,.24).from(26. if mode=="settings" else 14.)
 
 func panel(x,y,w,h,color):
 	if color==SHELL and x>0 and y>0 and x+w<1280:
@@ -628,6 +658,8 @@ func txt(x,y,w,h,value,sz=17,color=Color.WHITE,bold=false):
 
 func btn(x,y,w,value,cb,accent=false):
 	var b = bench.button_at(x,y,w,value,cb,accent)
+	if mode!="settings":
+		b.button_down.connect(options.click)
 	b.reparent(layer,false)
 	return b
 
@@ -691,6 +723,7 @@ func apply_slot(action,slot):
 
 func clear_work():
 	working = false
+	inside.restore([])
 	speak = true
 	arrival.fill(0.)
 	spots = DEFAULT_SPOTS.duplicate()
@@ -708,6 +741,20 @@ func clear_work():
 	until = 0
 	bench.stocked = [true,true,true]
 	bench.restart()
+
+func approach_monitor():
+	if mode!="desk" or dragging>=0:
+		return
+	if options.reduced:
+		storefront()
+		return
+	mode = "monitor"
+	inside.stop_flight()
+	layer.hide()
+	monitor_move = create_tween().set_parallel().set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	monitor_move.tween_property(camera,"position",set3d.Monitor.global_position+Vector3(0,1260,1000),.52)
+	monitor_move.tween_property(camera,"size",222.,.52)
+	monitor_move.chain().tween_callback(storefront)
 
 func storefront():
 	var idx = CASE if placed[CASE]==SHOP else placed.find(SHOP)
@@ -735,10 +782,13 @@ func show_product(i,v=-1):
 	product = i
 	viewing = choices[i] if v<0 else v
 	mode = "shop"
+	inside.stop_flight()
+	inside.camera_pose(0.)
 	camera.size = 720
-	camera.position.z = 1000
+	camera.position = Vector3(0,1260,1000)
 	new_layer()
 	furniture.hide()
+	inside.hide()
 	for obj in objects:
 		obj.hide()
 	for j in TITLE.size():
@@ -815,6 +865,9 @@ func refund_gpu():
 		return
 	placed[GPU] = SHOP
 	mounted[GPU] = false
+	inside.connected[3] = false
+	inside.connected[4] = false
+	inside.sync()
 	save_game()
 	desk()
 	say("За видеокарту вернул $%d. Можно выбрать другую." % price(GPU))
@@ -882,6 +935,8 @@ func unseal(i):
 	placed[i] = OPEN
 	arrange()
 	var tween = create_tween().set_parallel().set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	if options.reduced:
+		tween.set_speed_scale(6.)
 	travel[i] = tween
 	tween.tween_property(objects[i],"position:y",85.,.48).from(24.)
 	for side in ["LeftLid","RightLid"]:
@@ -914,7 +969,7 @@ func mount(i):
 	glide(i,obj,start,angle,size_before)
 	save_game()
 	say({CASE:"Корпус на столе. Теперь можно ставить плату и блок питания.",
-		0:"Плата на стойках. Щёлкни по ней внутри корпуса, чтобы открыть сокет.",
+		0:"Плата на стойках. Загляни в корпус и выбери «Плата и кулер».",
 		3:"Блок в нижнем отсеке. Нажми на него, чтобы испытать сборку.",
 		GPU:"Карта в верхнем слоте PCIe. Нажми на блок питания для проверки."}[i])
 
@@ -986,12 +1041,16 @@ func guidance():
 	if progress==6 and placed[2]!=LOOSE:
 		return "Процессор на месте. Термопаста приедет вместе с кулером."
 	if progress==13:
-		return "Кулер подключён. Нажми на плату, если хочешь проверить отпечаток пасты."
-	return "Нажми на плату, чтобы продолжить сборку. Детали на коврике можно перемещать."
+		if not mounted[3]:
+			return "Кулер на месте. Установи блок питания в нижний отсек корпуса."
+		if inside.fault()!="":
+			return inside.fault()
+		return "Питание подключено. Нажми на блок питания и выбери нагрузку."
+	return "Нажми на корпус для осмотра. Кнопка «Плата и кулер» вернёт тебя к сокету."
 
 func refresh_message():
 	if mode=="desk":
-		bubble.text = message if tick<until else guidance()
+		bubble.text = message if tick<until else (guidance() if speak else "Винтик рядом. Подсказки по запросу.")
 
 func table_point(p):
 	var world = Plane(Vector3.UP,6).intersects_ray(camera.project_ray_origin(p),camera.project_ray_normal(p))
@@ -1087,8 +1146,8 @@ func _process(dt):
 		run_load(dt)
 	deliver()
 	if mode=="desk":
-		set3d.Vintik.position = Vector3(-.159,.05+sin(tick*2.9)*.005,-.205)
-		set3d.Vintik.rotation.y = .13*sin(tick*1.8)
+		set3d.Vintik.position = Vector3(-.159,.05+(.0 if options.reduced else sin(tick*2.9)*.005),-.205)
+		set3d.Vintik.rotation.y = 0. if options.reduced else .13*sin(tick*1.8)
 		set3d.Eyes.scale.z = .1 if fmod(tick,4.3)<.13 else 1.
 		refresh_message()
 		var p = get_viewport().get_mouse_position()
@@ -1098,6 +1157,8 @@ func _process(dt):
 			drop_guide.hide()
 		if dragging<0 and picked>=0:
 			caption.text = ["Магазин","Спросить Винтика","Лоток посылок"][picked-6] if picked>=6 else TITLE[picked]+("   /   Распаковать" if placed[picked]==BOX else "")
+		if picked in [0,CASE] and mounted[picked] and dragging<0:
+			caption.text = "Заглянуть в корпус"
 		caption.size = Vector2(1,34)
 		if dragging>=0 and drop_guide.visible:
 			p = Vector2(drop_guide.get_rect().get_center().x,drop_guide.position.y+10)
@@ -1105,15 +1166,24 @@ func _process(dt):
 
 func _input(e):
 	if e is InputEventKey and e.pressed and not e.echo and e.keycode==KEY_ESCAPE:
-		if mode=="chat":
+		if mode=="settings":
+			options.close()
+		elif mode=="desk" and dragging<0:
+			options.open()
+		elif mode=="inspect" and inside.selection>=0:
+			inside.cancel()
+		elif mode=="chat":
 			close_chat()
 		elif mode=="confirm":
 			saves()
-		elif mode in ["shop","saves","test"] or (mode=="bench" and bench.drag==""):
+		elif mode in ["shop","saves","test","inspect","monitor"] or (mode=="bench" and bench.drag==""):
 			back()
 		elif dragging>=0:
 			dragging = -1
 			arrange()
+		return
+	if mode=="inspect":
+		inside.handle(e)
 		return
 	if mode=="shop" and product>=CASE and e is InputEventMouseButton and e.button_index==MOUSE_BUTTON_LEFT and e.pressed and Rect2(28,520,581,105).has_point(e.position):
 		show_product(product,int(e.position.x>=319))
@@ -1143,10 +1213,13 @@ func _input(e):
 	if e.pressed:
 		var i = pick(p)
 		match i:
-			6: storefront()
+			6: approach_monitor()
 			7: chat()
 			8: collect()
 			0,1,2,3,4,5:
+				if mounted[i] and i in [CASE,0]:
+					inside.open_view()
+					return
 				if mounted[i]:
 					open_part(i)
 					return
@@ -1197,7 +1270,8 @@ func diagnostics():
 	new_layer()
 	panel(0,0,1280,720,Color(0,0,0,.52))
 	panel(274,84,732,548,SHELL)
-	txt(310,114,440,42,"Нагрузочный стенд",29,Color.WHITE,true)
+	txt(310,114,325,42,"Нагрузочный стенд",28,Color.WHITE,true)
+	btn(645,113,177,"Проверить кабели",inside.open_view)
 	btn(837,113,134,"К столу",desk)
 	txt(310,179,657,64,"БП на %d Вт. Выбери условную нагрузку стенда. Остальные узлы имитируются, твой ПК не участвует." % watts,17,PALE)
 	btn(310,254,312,"Офис   /   240 Вт",start_test.bind(240))
@@ -1208,7 +1282,9 @@ func diagnostics():
 	layer.add_child(bar)
 	bar.position = Vector2(310,325)
 	bar.color = GOLD
-	report = txt(310,369,649,148,"Для проверки установи процессор и радиатор. Если защита отключит питание, исправь причину и повтори тест.",19)
+	report = txt(310,358,649,132,"Сначала установи процессор и радиатор. Проверь кабели БП и кнопку питания на JFP1.",18)
+	power_led = txt(310,498,320,37,"POWER LED   /   погашен",16,PALE,true)
+	disk_led = txt(636,498,325,37,"HDD LED   /   погашен",16,PALE,true)
 	btn(310,553,314,"Вернуть БП за $%d" % price(3),refund)
 	btn(656,553,312,"Спросить Винтика",chat)
 	pulse = ColorRect.new()
@@ -1220,6 +1296,8 @@ func diagnostics():
 func fault():
 	if progress<10 or progress==14:
 		return "Стенд не запустился. Сначала установи процессор и радиатор."
+	if inside.fault()!="":
+		return inside.fault()
 	if load_w>watts:
 		return "Питание отключилось. Нагрузка %d Вт превысила мощность БП %d Вт. Сработала защита. Верни блок и выбери более мощный." % [load_w,watts]
 	if progress==10:
@@ -1234,12 +1312,25 @@ func fault():
 		return "Перегрев. На центре крышки не хватает пасты. Питание отключено. Открой плату, проверь отпечаток и нанеси пасту заново."
 	return ""
 
+func show_lights(running):
+	for k in 2:
+		var led = [power_led,disk_led][k]
+		var lit = running and inside.connected[6+k*2] and not inside.flipped[k]
+		led.text = ["POWER LED","HDD LED"][k]+"   /   "+("горит" if lit else "погашен")
+		led.add_theme_color_override("font_color",Color("8deccc") if lit else PALE)
+
 func start_test(load_value):
 	if testing:
 		return
 	load_w = load_value
 	test_fault = fault()
 	test_clock = 0.0
+	show_lights(false)
+	if inside.fault()!="":
+		last_fault = test_fault
+		report.text = test_fault
+		bar.size.x = 0
+		return
 	bar.color = GOLD
 	testing = true
 
@@ -1249,6 +1340,7 @@ func run_load(dt):
 	bar.size = Vector2(658*fraction,12)
 	var overload = load_w>watts and progress in [10,11,12,13]
 	var shutdown = not test_fault.is_empty()
+	show_lights(true)
 	var heat = shutdown and not overload and progress in [10,11,12,13]
 	report.text = "Нагрузка   %d Вт" % roundi(fraction*load_w)
 	if heat:
@@ -1260,18 +1352,24 @@ func run_load(dt):
 		last_fault = test_fault
 		report.text = test_fault if shutdown else "Стенд работает стабильно под нагрузкой %d Вт. Вентилятор подключён, перегрузки нет." % load_w
 		if shutdown:
+			show_lights(false)
 			bar.color = Color("ff795d")
 			bar.size.x = 0
-			pulse.color = Color(.01,.015,.018,.97)
+			pulse.color = Color(.01,.015,.018,.18 if options.reduced else .97)
 			create_tween().tween_property(pulse,"color",Color.TRANSPARENT,.83)
 		else:
 			bar.color = Color("6adebb")
+			if true in inside.flipped:
+				report.text += "\nПроверь полярность индикаторов на JFP1."
 
 func refund():
 	if testing or placed[3]!=LOOSE:
 		return
 	placed[3] = SHOP
 	mounted[3] = false
+	for i in 5:
+		inside.connected[i] = false
+	inside.sync()
 	last_fault = ""
 	save_game()
 	desk()
