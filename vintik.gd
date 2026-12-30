@@ -75,8 +75,11 @@ func fallback(query,source):
 	elif "винт" in q or "перекос" in q:
 		reply = "Затягивай винты попеременно, чтобы радиатор прижался ровно. В симуляторе держи левую кнопку до заполнения круга, потом перейди ко второму винту."
 		target = "cooler"
+	elif "видеокарт" in q or "корпус" in q or "влез" in q or "помест" in q:
+		reply = context.fit
+		target = "gpu" if "корпус" not in q else "case"
 	elif "заказ" in q or "посыл" in q or "где" in q or "куп" in q:
-		reply = "Открой магазин на мониторе. После заказа перетащи посылку из лотка на коврик и нажми на коробку.\n"
+		reply = "Сначала выбери корпус. Он приедет на коврик слева. Остальные заказы забирай справа.\n"
 		for id in context.catalog:
 			var item = context.catalog[id]
 			reply += "\n%s  /  %s" % [item.name,item.state]

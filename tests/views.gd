@@ -17,8 +17,7 @@ func run():
 				game.release_hold()
 		if i==14:
 			game.imprint()
-		for frame in 4:
-			await process_frame
+		await create_timer(.63).timeout
 		await RenderingServer.frame_post_draw
 		var path = "res://build/step-%02d.png" % i
 		root.get_texture().get_image().save_png(path)

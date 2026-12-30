@@ -27,7 +27,7 @@ func click_and_wait(index):
 	var p = target()
 	mouse(p,true)
 	mouse(p,false)
-	await create_timer(.85).timeout
+	await create_timer(1.05).timeout
 	expect(game.step==index+1,"Failed action at %d" % index)
 
 func drag_to(dest):
@@ -36,7 +36,7 @@ func drag_to(dest):
 	motion.position = dest
 	game._input(motion)
 	mouse(dest,false)
-	await create_timer(.48).timeout
+	await create_timer(.92).timeout
 
 func run():
 	game = load("res://bench.tscn").instantiate()
@@ -64,6 +64,7 @@ func run():
 		mouse(p,false)
 		expect(game.matched(i),"Failed paste dot %d" % i)
 	game.act()
+	await create_timer(.63).timeout
 	await click_and_wait(7)
 	await click_and_wait(8)
 	await drag_to(target(1))
@@ -76,6 +77,7 @@ func run():
 			expect(game.holding==-1,"Allowed uneven screw pressure")
 		game._process(.61)
 		mouse(p,false)
+	await create_timer(.55).timeout
 	expect(game.step==11,"Failed to fasten")
 	await drag_to(target(1))
 	expect(game.step==12,"Failed fan placement")

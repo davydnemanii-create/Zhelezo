@@ -20,8 +20,7 @@ func check(ok,why):
 func snap(title):
 	if not screens:
 		return
-	for i in 4:
-		await process_frame
+	await create_timer(.52).timeout
 	await RenderingServer.frame_post_draw
 	root.get_texture().get_image().save_png("res://build/"+title+".png")
 
@@ -33,14 +32,18 @@ func point(at,down):
 	w._input(e)
 
 func open_box(i):
+	await create_timer(.57).timeout
 	var origin = w.camera.unproject_position(w.pack[i].global_position+Vector3.UP*35)
 	var dest = w.camera.unproject_position(w.position_on_mat(i,true)+Vector3.UP*35)
+	if i==w.CASE:
+		dest.x+=42
 	point(origin,true)
 	var m = InputEventMouseMotion.new()
 	m.position = dest
 	w._input(m)
 	point(dest,false)
 	check(w.placed[i]==w.BOX,"Drag from tray %d"%i)
+	await create_timer(.56).timeout
 	var box = w.camera.unproject_position(w.pack[i].global_position+Vector3.UP*35)
 	point(box,true)
 	point(box,false)
@@ -48,12 +51,13 @@ func open_box(i):
 	if i==0:
 		await create_timer(.4).timeout
 		await snap("unbox")
-	var target = box+Vector2(26,21)
+	var target = Vector2(354,432) if i in [0,3,5] else box+Vector2(26,21)
 	point(box,true)
 	m.position = target
 	w._input(m)
 	point(target,false)
 	check(w.placed[i]==w.LOOSE,"Unpack %d"%i)
+	await create_timer(.56).timeout
 
 func start():
 	w = factory.instantiate()
@@ -64,11 +68,24 @@ func start():
 	check(w.mode=="shop","Click monitor")
 	await snap("catalog")
 	w.buy(0)
+	check(w.placed[0]==w.SHOP,"Case first")
+	w.buy(4)
+	w.arrival[4] = 0
+	w.deliver()
+	await open_box(4)
+	check(w.mounted[4],"Case on mat")
+	await snap("case")
+	w.show_product(5)
+	point(Vector2(460,565),true)
+	check(w.viewing==1 and w.choices[5]==0,"Browse without buying")
+	await snap("gpu")
 	w.buy(0)
-	check(w.balance()==720,"Duplicate purchase")
+	w.buy(0)
+	check(w.balance()==w.BUDGET-55-180,"Duplicate purchase")
 	w.arrival[0] = 0
 	w.deliver()
 	await open_box(0)
+	check(w.mounted[0],"Mounted board")
 	w.open_part(0)
 	w.bench.enter(2)
 	check(w.bench.missing==1 and not w.bench.parts.CPU.visible,"Absent CPU")
@@ -103,15 +120,36 @@ func start():
 	resumed.save_path = w.save_path
 	resumed.restore()
 	resumed.desk()
-	check(resumed.progress==6 and resumed.prep==2 and resumed.bench.dots.size()==1 and resumed.placed==w.placed,"Restore workbench")
+	check(resumed.progress==6 and resumed.prep==2 and resumed.bench.dots.size()==1 and resumed.placed==w.placed and resumed.mounted==w.mounted,"Restore workbench")
+	var legacy = JSON.parse_string(FileAccess.get_file_as_string(w.save_path))
+	for key in ["items","eta","spots"]:
+		legacy[key].resize(4)
+	legacy.erase("choices")
+	legacy.erase("mounted")
+	var file = FileAccess.open(w.save_path,FileAccess.WRITE)
+	file.store_string(JSON.stringify(legacy))
+	file.close()
+	resumed.save_enabled = false
+	resumed.reset()
+	resumed.save_enabled = true
+	resumed.restore()
+	check(resumed.placed[4]==w.SHOP and resumed.progress==6 and resumed.placed[0]==w.LOOSE,"Older save migration")
 	resumed.queue_free()
 	await process_frame
 	w.bench.cam.make_current()
 	w.bench.act()
 	check(w.progress==9,"Reuse prepared cooler")
 	w.bench.enter(13)
+	await snap("inside")
 	w.back()
-	w.open_part(3)
+	w.buy(5,1)
+	w.arrival[5] = 0
+	w.deliver()
+	await open_box(5)
+	check(w.mounted[5],"GPU mount")
+	await snap("assembled")
+	point(w.camera.unproject_position(w.objects[3].get_node("Rating").global_position),true)
+	check(w.mode=="test","Click installed PSU")
 	w.start_test(240)
 	w.run_load(2.4)
 	check(w.last_fault.is_empty(),"Office load should work on 300W")
@@ -128,9 +166,9 @@ func start():
 	await snap("settings")
 	w.close_chat()
 	w.refund()
-	check(w.placed[3]==w.SHOP and w.balance()==420,"Refund")
-	w.select_power(650)
-	w.buy(3)
+	check(w.placed[3]==w.SHOP and w.balance()==w.BUDGET-55-480-560,"Refund")
+	w.show_product(3,1)
+	w.buy(3,1)
 	w.arrival[3]=0
 	w.deliver()
 	await open_box(3)
@@ -158,5 +196,29 @@ func start():
 			result.part_ids=["fake"]
 		var body = JSON.stringify({"candidates":[{"finishReason":"STOP","content":{"parts":[{"text":JSON.stringify(result)}]}}]})
 		check(w.bot.parse_reply(body).is_empty()!=ok,"Gemini validation")
+	w.reset()
+	w.buy(4,1)
+	w.arrival[4] = 0
+	w.deliver()
+	await open_box(4)
+	w.buy(5,1)
+	w.placed[5] = w.OPEN
+	w.mount(5)
+	check(not w.mounted[5] and "338" in w.message,"Oversize graphics card")
+	w.chat()
+	w.submit("Влезет ли видеокарта?")
+	check("Не войдёт" in w.answer.text,"Vintik length advice")
+	w.close_chat()
+	w.refund_gpu()
+	check(w.balance()==w.BUDGET-75,"Card refund")
+	w.buy(5,0)
+	w.placed[5] = w.OPEN
+	w.mount(5)
+	check(not w.mounted[5] and "плату" in w.message,"Missing board")
+	w.placed[0] = w.OPEN
+	w.mount(0)
+	w.mount(5)
+	check(w.mounted[5],"Short GPU fits")
+	await snap("white")
 	print("Workshop failures: ",errors)
 	quit(1 if errors else 0)

@@ -266,6 +266,12 @@ func targets() -> Array:
 		12: return [HEADER]
 	return []
 
+var view_yaw := 0.
+var view_pitch := 1.
+var view_distance := 180.
+var view_focus := Vector3.ZERO
+var turning: Tween
+
 func reset_camera():
 	orbiting = false
 	moving_view = false
@@ -310,14 +316,19 @@ func reset_camera():
 		13:
 			distance = 518
 			focus = Vector3(0,61,16)
-			yaw = .99
-			pitch = .48
-	position_camera()
+			yaw = .63
+			pitch = .87
+	if paused or cam.position==Vector3.ZERO:
+		position_camera(1.)
 
-func position_camera():
-	var direction := Vector3(sin(yaw)*cos(pitch),sin(pitch),cos(yaw)*cos(pitch))
-	cam.position = focus + direction*distance
-	cam.look_at(focus)
+func position_camera(weight):
+	view_yaw = lerp_angle(view_yaw,yaw,weight)
+	view_pitch = lerpf(view_pitch,pitch,weight)
+	view_distance = lerpf(view_distance,distance,weight)
+	view_focus = view_focus.lerp(focus,weight)
+	var direction := Vector3(sin(view_yaw)*cos(view_pitch),sin(view_pitch),cos(view_yaw)*cos(view_pitch))
+	cam.position = view_focus + direction*view_distance
+	cam.look_at(view_focus)
 	var scale_per_pixel := tan(deg_to_rad(cam.fov*.5))/360
 	cam.rotate_object_local(Vector3.UP,-atan(195.5*scale_per_pixel))
 	cam.rotate_object_local(Vector3.RIGHT,-atan(36*scale_per_pixel))
@@ -333,6 +344,8 @@ func restart():
 	enter(0)
 
 func enter(index):
+	if turning:
+		turning.kill()
 	if index==7:
 		index += prepared
 	step = index
@@ -429,7 +442,11 @@ func act():
 	match step:
 		2:
 			turns = (turns+1)%4
-			parts.CPU.rotation.y = turns*PI/2
+			if turning:
+				turning.kill()
+			turning = create_tween().set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+			var angle = parts.CPU.rotation.y
+			turning.tween_property(parts.CPU,"rotation:y",angle+fposmod(turns*PI/2-angle,TAU),.21)
 			update_feedback()
 			changed.emit()
 		6:
@@ -544,9 +561,9 @@ func end_drag():
 	else:
 		drag = ""
 		blocked = true
-		var tween = create_tween().set_parallel().set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+		var tween = create_tween().set_parallel().set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
 		for key in (TOWER if step==9 else ["CPU" if step==2 else "Fan"]):
-			tween.tween_property(parts[key],"global_position",homes[key],.37)
+			tween.tween_property(parts[key],"global_position",homes[key],.43)
 		await tween.finished
 		blocked = false
 		enter(step+1)
@@ -608,6 +625,8 @@ func click_part(p):
 	enter(step+1)
 
 func _process(dt):
+	if not paused and drag=="" and holding<0:
+		position_camera(1.-exp(-dt*(22. if orbiting or moving_view else 10.)))
 	if err_time>0:
 		err_time -= dt
 		if err_time<=0:
@@ -663,10 +682,8 @@ func _input(event):
 		elif orbiting:
 			yaw -= event.relative.x*.009
 			pitch = clampf(pitch+event.relative.y*.009,-1.56,1.56)
-			position_camera()
 		elif moving_view:
 			focus += (cam.basis.y*event.relative.y-cam.basis.x*event.relative.x)*distance*.001
-			position_camera()
 		hover = closest(pointer)
 		overlay.queue_redraw()
 	if event is InputEventMouseButton:
@@ -690,4 +707,3 @@ func _input(event):
 			MOUSE_BUTTON_MIDDLE: moving_view = true
 			MOUSE_BUTTON_WHEEL_UP,MOUSE_BUTTON_WHEEL_DOWN:
 				distance = clampf(distance*(.88 if event.button_index==MOUSE_BUTTON_WHEEL_UP else 1.14),48,830)
-				position_camera()

@@ -1,9 +1,20 @@
 extends Node3D
 
 var save_path = "user://workshop-v1.json"
-const TITLE = ["Материнская плата", "Процессор", "Кулер", "Блок питания"]
-const PRICE = [180, 220, 80]
-const IDS = ["board","cpu","cooler","psu"]
+const Catalog = preload("res://catalog.gd")
+const TITLE = ["Материнская плата", "Процессор", "Кулер", "Блок питания", "Корпус", "Видеокарта"]
+const IDS = ["board","cpu","cooler","psu","case","gpu"]
+const CASE = 4
+const GPU = 5
+const BUDGET = 1300
+const CASE_CENTER = Vector2(-283,148)
+const SCALE = .84
+var choices := [0,0,0,0,0,0]
+var viewing := 0
+var mounted := [false,false,false,false,false,false]
+var enclosure := Node3D.new()
+var travel := {}
+var spin := Vector2.ZERO
 var watts := 300
 var load_w := 500
 var testing := false
@@ -13,7 +24,6 @@ var bar: ColorRect
 var report: Label
 var test_clock := 0.0
 var test_fault := ""
-const INFO = ["Сокет AM5 и четыре слота DDR5. Планки крепления кулера уже установлены.", "Шесть ядер, сокет AM5. Совместим с этой платой. Для работы понадобится охлаждение.", "Башенный радиатор и вентилятор на 120 мм. Термопаста NT-H1 уже в комплекте.", "Учебный блок для стенда с защитой от перегрузки. Мощность выбираешь сам."]
 const CONTENTS = [["PCB","Socket","Frame","Cover","Lever","Bars"],["CPU"],["Tower","West","East","Shield","Fan","Cable"]]
 const MAT = Rect2(-474,-70,808,422)
 const SHELL = Color("182129")
@@ -28,9 +38,9 @@ const STATE = ["В магазине","В пути","В лотке","В коро�
 @onready var furniture = $Room/Furniture
 var set3d := {}
 @onready var ui = $Interface
-var placed := [SHOP,SHOP,SHOP,SHOP]
-var arrival := [0.0,0.0,0.0,0.0]
-var spots := [Vector2(-245,122),Vector2(0,80),Vector2(186,104),Vector2(100,254)]
+var placed := [SHOP,SHOP,SHOP,SHOP,SHOP,SHOP]
+var arrival := [0.0,0.0,0.0,0.0,0.0,0.0]
+var spots := [Vector2(35,62),Vector2(24,260),Vector2(236,45),Vector2(224,240),CASE_CENTER,Vector2(104,158)]
 var pack := []
 var objects := []
 var stock := []
@@ -51,6 +61,8 @@ var message := ""
 var until := 0.0
 var speak := true
 var preview: Node3D
+var swatches := Node3D.new()
+var transition := CanvasLayer.new()
 var bot
 var save_enabled := true
 var previous_mode := ""
@@ -113,10 +125,15 @@ func setup_room():
 	for lid in [set3d.LeftLid,set3d.RightLid,set3d.Seal]:
 		lid.reparent(set3d.Parcel,false)
 	set3d.Parcel.hide()
-	for i in 4:
+	var kit = preload("res://hardware.glb").instantiate()
+	bench.add_child(enclosure)
+	room.add_child(swatches)
+	transition.layer = 8
+	add_child(transition)
+	for i in TITLE.size():
 		var parcel = set3d.Parcel.duplicate()
 		furniture.add_child(parcel)
-		letter(parcel.get_node("Seal"),["MB","CPU","FAN","PSU"][i],Vector3(.038,.079,.006),15,Color("392215"),-PI/2)
+		letter(parcel.get_node("Seal"),["MB","CPU","FAN","PSU","CASE","GPU"][i],Vector3(.038,.079,.006),15,Color("392215"),-PI/2)
 		pack.append(parcel)
 		var item := Node3D.new()
 		room.add_child(item)
@@ -124,18 +141,36 @@ func setup_room():
 			var power = set3d.PSU.duplicate()
 			item.add_child(power)
 			set3d.PSU.hide()
+			# The outward face when the AC inlet points to the rear.
+			letter(item,"",Vector3(-.0755,.045,0),18,GOLD)
+			var label = item.get_child(1)
+			label.name = "Rating"
+			label.basis = Basis(Vector3.FORWARD,Vector3.DOWN,Vector3.LEFT)
+			label.hide()
 		for key in (CONTENTS[i] if i<3 else []):
 			var copy = bench.parts[key].duplicate()
 			item.add_child(copy)
 			copy.position = bench.homes[key]/1000.0
 			copy.rotation = Vector3.ZERO
 			copy.show()
+		if i in [CASE,GPU]:
+			for v in 2:
+				var option = Node3D.new()
+				item.add_child(option)
+				var keys = [["Q300","Macube"][v],"Rails%d"%v,"Exhaust%d"%v,"Base%d"%v] if i==CASE else [["Ventus","Trio"][v]]
+				for key in keys:
+					var piece = kit.get_node(key).duplicate()
+					option.add_child(piece)
+					if i==CASE:
+						piece.position -= socket_offset(v)/1000.
+						piece.visible = not key.begins_with("Base")
 		item.scale = Vector3.ONE*1000
 		objects.append(item)
 		var model = item.duplicate()
 		room.add_child(model)
 		model.hide()
 		stock.append(model)
+	kit.free()
 
 func letter(parent,value,where,size,tint,angle=0.0):
 	var l := Label3D.new()
@@ -149,18 +184,27 @@ func letter(parent,value,where,size,tint,angle=0.0):
 	l.rotation.x = angle
 	l.double_sided = false
 
+func socket_offset(v):
+	return [Vector3(63.5,0,78.5),Vector3(70,0,103.5)][v]
+
 func installed(i):
-	return (i==1 and progress>=3) or (i==2 and progress in [10,11,12,13])
+	return mounted[i] or (i==1 and progress>=3) or (i==2 and progress in [10,11,12,13])
+
+func entry(i):
+	return Catalog.entry(i,choices[i])
 
 func price(i):
-	return PRICE[i] if i<3 else (38 if watts==300 else 82)
+	return entry(i).price
 
 func product_name(i):
-	return bench.lesson.parts[i] if i<3 else "Блок питания  %d Вт" % watts
+	return entry(i).name
+
+func fits(v):
+	return Catalog.entry(GPU,v).length<=entry(CASE).limit
 
 func balance():
-	var amount := 900
-	for i in 4:
+	var amount := BUDGET
+	for i in TITLE.size():
 		if placed[i]!=SHOP:
 			amount -= price(i)
 	return amount
@@ -168,6 +212,9 @@ func balance():
 func sync_bench():
 	if not working:
 		return
+	enclosure.visible = bench.step not in [7,8]
+	if enclosure.visible:
+		update_enclosure()
 	if bench.step in [7,8]:
 		prep = bench.step-7
 		if not cooler_only:
@@ -193,7 +240,7 @@ func save_game():
 	var coords := []
 	for pos in spots:
 		coords.append([pos.x,pos.y])
-	var data = {"watts":watts,"items":placed,"spots":coords,"eta":arrival,"progress":progress,"prep":prep,"hints":speak,
+	var data = {"choices":choices,"mounted":mounted,"watts":watts,"items":placed,"spots":coords,"eta":arrival,"progress":progress,"prep":prep,"hints":speak,
 		"turns":bench.turns,"screws":bench.screw_turns,"last":bench.last,"paste":dots}
 	var f = FileAccess.open(save_path,FileAccess.WRITE)
 	if f:
@@ -211,7 +258,8 @@ func restore():
 	for key in ["items","spots","eta","screws","paste"]:
 		if not data.get(key) is Array:
 			return
-	if data.items.size()!=4 or data.spots.size()!=4 or data.eta.size()!=4 or data.screws.size()!=2:
+	var count = data.items.size()
+	if count not in [4,TITLE.size()] or data.spots.size()!=count or data.eta.size()!=count or data.screws.size()!=2:
 		return
 	var numbers = data.items+data.eta+data.screws
 	for key in ["turns","last","progress","prep"]:
@@ -227,11 +275,31 @@ func restore():
 	for value in numbers:
 		if typeof(value) not in [TYPE_INT,TYPE_FLOAT] or not is_finite(value):
 			return
-	for i in 4:
+	for i in count:
 		placed[i] = clampi(int(data.items[i]),SHOP,LOOSE)
 		spots[i] = Vector2(data.spots[i][0],data.spots[i][1]).clamp(MAT.position,MAT.end)
 		arrival[i] = float(data.eta[i])
 	watts = 650 if data.get("watts")==650 else 300
+	choices[3] = int(watts==650)
+	if count==TITLE.size():
+		for key in ["choices","mounted"]:
+			if not data.get(key) is Array or data[key].size()!=count:
+				continue
+			for i in [0,3,CASE,GPU]:
+				if key=="choices" and i>=CASE:
+					choices[i] = int(data.choices[i]==1)
+				elif key=="mounted":
+					mounted[i] = placed[i]==LOOSE and data.mounted[i]==true
+		mounted[CASE] = placed[CASE]==LOOSE
+		mounted[0] = mounted[0] and mounted[CASE]
+		mounted[3] = mounted[3] and mounted[CASE]
+		mounted[GPU] = mounted[GPU] and mounted[0] and fits(choices[GPU])
+	else:
+		# Keep purchases and socket progress from the original four-item save.
+		for i in count:
+			if placed[i]>=BOX:
+				# Separate the old positions so they cannot block one another.
+				spots[i] = [Vector2(34,29),Vector2(25,270),Vector2(238,22),Vector2(244,249)][i]
 	progress = clampi(int(data.get("progress",0)),0,14)
 	prep = clampi(int(data.get("prep",0)),0,2)
 	speak = bool(data.get("hints",true))
@@ -247,7 +315,27 @@ func restore():
 	if progress==14:
 		bench.imprint()
 
+func blend_view():
+	if DisplayServer.get_name()=="headless" or Engine.get_frames_drawn()<2:
+		return
+	var frame = get_viewport().get_texture().get_image()
+	if not frame or frame.is_empty():
+		return
+	var cover = TextureRect.new()
+	cover.texture = ImageTexture.create_from_image(frame)
+	cover.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	cover.size = Vector2(1280,720)
+	cover.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	transition.add_child(cover)
+	var fade = cover.create_tween().set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	fade.tween_property(cover,"modulate:a",0.,.24)
+	fade.tween_callback(cover.queue_free)
+
 func desk():
+	if mode in ["bench","shop"]:
+		blend_view()
+	swatches.hide()
+	testing = false
 	mode = "desk"
 	working = false
 	cooler_only = false
@@ -280,21 +368,61 @@ func desk():
 	btn(1146,18,108,"Заново",confirm_reset)
 	refresh_message()
 
+func stop_motion(i):
+	if travel.has(i):
+		travel[i].kill()
+		travel.erase(i)
+
+func glide(i,obj,start,turn,scale_from):
+	stop_motion(i)
+	var t = create_tween().set_parallel().set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	travel[i] = t
+	var finish = obj.global_position
+	var lift = minf(115.,start.distance_to(finish)*.3)
+	if mounted[i]:
+		lift = maxf(lift,80.)
+	var move = func(u):
+		obj.global_position = start.lerp(finish,u)+Vector3.UP*lift*sin(PI*u)
+	t.tween_method(move,0.,1.,.54)
+	t.tween_property(obj,"rotation",obj.rotation,.4).from(turn)
+	t.tween_property(obj,"scale",obj.scale,.4).from(scale_from)
+
+func mount_point(i):
+	var socket = Vector3(CASE_CENTER.x,41,CASE_CENTER.y)-socket_offset(choices[CASE])*SCALE
+	match i:
+		CASE: return Vector3(CASE_CENTER.x,41,CASE_CENTER.y)
+		3: return socket+Vector3(-53,75,164+choices[CASE]*50)*SCALE
+		GPU: return socket+Vector3(-124+entry(GPU).length*.5,[60,70][choices[GPU]],91)*SCALE
+	return socket
+
 func arrange():
-	for i in 4:
+	for i in TITLE.size():
+		stop_motion(i)
 		var box = pack[i]
 		box.visible = placed[i] in [TRAY,BOX,OPEN]
 		box.get_node("Seal").visible = placed[i]!=OPEN
 		box.get_node("LeftLid").rotation.z = 2.36 if placed[i]==OPEN else 0.0
 		box.get_node("RightLid").rotation.z = -box.get_node("LeftLid").rotation.z
-		box.global_position = Vector3((253+i*147 if i<3 else 100),15,-220) if placed[i]==TRAY else position_on_mat(i,true)
+		box.global_position = Vector3([253,400,547,100,-283,500][i],15,[ -220,-220,-220,-220,148,-16][i]) if placed[i]==TRAY else position_on_mat(i,true)
 		var item = objects[i]
 		item.visible = placed[i] in [LOOSE,OPEN]
+		if i>=CASE:
+			for v in 2:
+				item.get_child(v).visible = choices[i]==v
 		item.scale = Vector3.ONE*1000
+		item.rotation = Vector3(PI/2,0,0) if mounted[i] and i==GPU else Vector3.ZERO
+		if i==3:
+			item.get_node("Rating").visible = mounted[i]
+			item.get_node("Rating").text = "%d Вт" % watts
+			if mounted[i]:
+				item.rotation = Basis(Vector3.DOWN,Vector3.BACK,Vector3.LEFT).get_euler()
 		item.position = position_on_mat(0 if installed(i) else i,false)
-		if placed[i]==OPEN:
-			item.scale *= [.45,1.0,.79,.72][i]
-			item.position.y = 74
+		if mounted[i] or (mounted[0] and installed(i)):
+			item.position = mount_point(i)
+			item.scale *= SCALE
+		elif placed[i]==OPEN:
+			item.scale *= [.45,1.0,.79,.72,.29,.36][i]
+			item.position.y = 85
 			if i==0:
 				item.position.z -= 14
 		if i==1 and not installed(i):
@@ -319,18 +447,55 @@ func position_on_mat(i,boxed):
 	var pos = spots[i]
 	return Vector3(pos.x,6.5 if boxed else 10.2,pos.y)
 
+func update_enclosure():
+	if enclosure.has_meta("step") and enclosure.get_meta("step")==bench.step:
+		return
+	enclosure.set_meta("step",bench.step)
+	for node in enclosure.get_children():
+		node.free()
+	for i in [CASE,3,GPU]:
+		if mounted[i]:
+			var node = objects[i].duplicate()
+			enclosure.add_child(node)
+			node.scale = Vector3.ONE*1000
+			node.position = (mount_point(i)-mount_point(0))/SCALE
+			node.rotation = objects[i].rotation
+			if i==CASE:
+				var option = node.get_child(choices[i])
+				# Cut away tall walls when the camera comes down to socket level.
+				for mesh in option.get_children():
+					mesh.transparency = .52 if bench.step in [9,11,12,13] else 0.
+			if i==GPU:
+				node.get_child(choices[i]).get_child(0).transparency = .82 if bench.step in [9,11,13] else 0.
+
 func open_part(i):
 	if placed[i]!=LOOSE:
+		return
+	if i==CASE:
+		if mounted[0]:
+			open_part(0)
+		else:
+			show_product(0)
+		return
+	if i in [0,3,GPU] and not mounted[i]:
+		mount(i)
+		return
+	if i==GPU:
+		show_product(i)
 		return
 	if i==3:
 		diagnostics()
 		return
-	if i==1 and not installed(1) and (placed[0]!=LOOSE or progress!=2):
+	if not mounted[0] and (i!=2 or prep==2):
+		say("Сначала установи материнскую плату в корпус.")
+		return
+	if i==1 and not installed(1) and progress!=2:
 		show_product(1)
 		return
 	if i==2 and not installed(2) and prep==2 and progress!=6 and progress!=9:
 		show_product(2)
 		return
+	blend_view()
 	working = true
 	mode = "bench"
 	cooler_only = i==2 and prep<2
@@ -344,7 +509,12 @@ func open_part(i):
 	bench.show()
 	bench.hud.show()
 	bench.cam.make_current()
+	enclosure.set_meta("step",-1)
 	bench.enter(7 if cooler_only else progress)
+	bench.view_focus = Vector3(38,52,55) if not cooler_only else bench.focus
+	bench.view_distance = 630.
+	bench.view_pitch = 1.
+	bench.view_yaw = .08
 
 func back():
 	if bench.blocked:
@@ -386,12 +556,15 @@ func confirm_reset():
 	panel(0,0,1280,720,Color(0,0,0,.6))
 	panel(364,214,552,292,SHELL)
 	txt(400,248,480,52,"Освободить мастерскую?",25,Color.WHITE,true)
-	txt(400,314,470,96,"Заказы и сборка будут сброшены. На счёте снова будет 900 игровых долларов.",18,PALE)
+	txt(400,314,470,96,"Заказы и сборка будут сброшены. На счёте снова будет 1300 игровых долларов.",18,PALE)
 	btn(400,424,198,"Отмена",desk)
 	btn(632,424,238,"Начать заново",reset,true)
 
 func reset():
-	placed = [SHOP,SHOP,SHOP,SHOP]
+	mounted.fill(false)
+	choices.fill(0)
+	testing = false
+	placed = [SHOP,SHOP,SHOP,SHOP,SHOP,SHOP]
 	progress = 0
 	prep = 0
 	watts = 300
@@ -404,75 +577,143 @@ func reset():
 	desk()
 
 func storefront():
-	var idx = placed.find(SHOP)
+	var idx = CASE if placed[CASE]==SHOP else placed.find(SHOP)
 	show_product(maxi(idx,0))
 
-func show_product(i):
+func show_options(i):
+	for node in swatches.get_children():
+		node.free()
+	swatches.visible = i>=CASE
+	if i<CASE:
+		return
+	for k in 2:
+		var small = stock[i].get_child(k).duplicate()
+		swatches.add_child(small)
+		small.show()
+		small.rotation = Vector3(.25,-.38,0) if i==CASE else Vector3(.38,.05,0)
+		small.scale = Vector3.ONE*(180. if i==CASE else 610.)
+		small.position = Vector3(-471+300*k,0,286)
+		if i==CASE:
+			small.get_node("Base%d"%k).show()
+
+func show_product(i,v=-1):
+	if mode!="shop":
+		blend_view()
 	product = i
+	viewing = choices[i] if v<0 else v
 	mode = "shop"
 	new_layer()
 	furniture.hide()
 	for obj in objects:
 		obj.hide()
-	for j in 4:
+	for j in TITLE.size():
 		stock[j].visible = i==j
 	preview = stock[i]
-	preview.scale = Vector3.ONE*[1470,7600,2220,2100][i]
-	preview.position = Vector3(-320,[50,0,-131,-72][i],0)
-	preview.rotation.y = [.18,.15,1.0,.41][i]
-	panel(676,0,604,720,SHELL)
-	txt(36,34,590,44,"Магазин",28,Color.WHITE,true)
-	txt(37,650,570,56,"Вращай модель мышью",17,PALE)
-	txt(714,36,342,43,"Комплектующие",25,Color.WHITE,true)
-	btn(1104,30,140,"К столу",desk)
-	txt(714,87,514,34,"Баланс   $%d     /     Игровые цены" % balance(),17,GOLD)
-	for j in 4:
-		btn(714,134+j*53,526,TITLE[j]+"      "+("$%d" % price(j) if placed[j]==SHOP else status(j)),show_product.bind(j),j==i)
-	txt(714,360,520,78,product_name(i),26,Color.WHITE,true)
-	txt(714,422,493,104,INFO[i],19,PALE)
-	if i==3 and placed[i]==SHOP:
-		btn(714,533,250,"300 Вт   /   $38",select_power.bind(300),watts==300)
-		btn(983,533,257,"650 Вт   /   $82",select_power.bind(650),watts==650)
-	if placed[i]==SHOP:
-		btn(714,594,526,"Заказать за $%d" % price(i),buy.bind(i),true)
+	spin = Vector2.ZERO
+	preview.scale = Vector3.ONE*[1460,7600,2070,2060,620,1430][i]
+	preview.position = Vector3(-327,[48,0,-128,-72,-34,0][i],0)
+	preview.rotation = Vector3(.14 if i==CASE else 0.,[.18,.15,1.0,.41,-.39,.17][i],0)
+	spin = Vector2(preview.rotation.y,preview.rotation.x)
+	preview.rotation.y -= .18
+	if i>=CASE:
+		for k in 2:
+			var option = preview.get_child(k)
+			option.visible = viewing==k
+			if i==CASE:
+				option.get_node("Base%d"%k).show()
+	show_options(i)
+	var item = Catalog.entry(i,viewing)
+	panel(0,0,1280,78,SHELL)
+	for j in 6:
+		var tab = [CASE,0,1,2,GPU,3][j]
+		btn(24+j*178,18,166,["Плата","Процессор","Кулер","Блок питания","Корпус","Видеокарта"][tab],show_product.bind(tab),tab==i)
+	btn(1106,18,146,"К столу",desk)
+	panel(640,78,640,642,SHELL)
+	txt(32,99,480,38,"Магазин    /    $%d" % balance(),22,Color.WHITE,true)
+	txt(32,137,540,32,"Игровые цены    ·    Вращай модель мышью",16,PALE)
+	if i>=3:
+		for k in 2:
+			var option = Catalog.entry(i,k)
+			btn(28+k*300,637,281,option.short+"   /   $%d" % option.price,show_product.bind(i,k),k==viewing)
+	txt(673,96,581,48,item.name,25,Color.WHITE,true)
+	txt(673,147,558,28,"ВИНТИК    /    Зачем это нужно",16,GOLD,true)
+	var y = 182
+	for row in Catalog.notes(i,item):
+		panel(673,y,570,1,Color("394650"))
+		txt(673,y+7,232,27,row[0],17,Color.WHITE,true)
+		var val = txt(900,y+7,343,27,row[1],17,Color("88e6d2"),true)
+		val.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		panel(673,y+36,3,34,GOLD)
+		txt(686,y+31,557,49,row[2],15,PALE)
+		y += 81
+	var notice = "Заказ доставят в мастерскую." if placed[i]==SHOP else "Твой выбор · "+product_name(i)+"   /   "+status(i)
+	if i==GPU and placed[CASE]!=SHOP:
+		notice = "В корпусе есть запас %d мм." % (entry(CASE).limit-item.length) if fits(viewing) else "Не войдёт! Карта длиннее на %d мм." % (item.length-entry(CASE).limit)
+	if i!=CASE and placed[CASE]==SHOP:
+		notice = "Сначала выбери корпус для сборки."
+		btn(673,640,570,"Выбрать корпус",show_product.bind(CASE),true)
+	elif placed[i]==SHOP:
+		btn(673,640,570,"Заказать за $%d" % item.price,buy.bind(i,viewing),true)
+	elif i==GPU:
+		btn(673,640,277,"Вернуть за $%d" % price(i),refund_gpu)
+		btn(966,640,277,"К столу",desk,true)
 	else:
-		btn(714,594,526,"Вернуться к столу",desk)
-	txt(714,656,526,50,"Каждая деталь приходит в отдельной коробке.",16,PALE)
+		btn(673,640,570,"К столу   /   "+status(i),desk,true)
+	txt(673,594,574,45,notice,16,GOLD)
 
-func buy(i):
-	if placed[i]!=SHOP or balance()<price(i):
+func buy(i,v=-1):
+	if placed[i]!=SHOP or (i!=CASE and placed[CASE]==SHOP):
 		return
+	if v>=0:
+		choices[i] = v
+	if balance()<price(i):
+		return
+	watts = [300,650][choices[3]]
 	placed[i] = SHIPPING
 	arrival[i] = Time.get_unix_time_from_system()+3
 	save_game()
 	desk()
 	say(TITLE[i]+" уже в пути. Можно заказать ещё что-нибудь.")
 
+func refund_gpu():
+	if placed[GPU]==SHOP:
+		return
+	placed[GPU] = SHOP
+	mounted[GPU] = false
+	save_game()
+	desk()
+	say("За видеокарту вернул $%d. Можно выбрать другую." % price(GPU))
+
 func status(i):
 	return "Установлено" if installed(i) else STATE[placed[i]]
 
 func deliver():
-	var arrived := false
-	for i in 4:
+	var arrived := []
+	for i in TITLE.size():
 		if placed[i]==SHIPPING and Time.get_unix_time_from_system()>=arrival[i]:
 			placed[i] = TRAY
-			arrived = true
-	if arrived:
+			arrived.append(i)
+	if not arrived.is_empty():
 		save_game()
 		if mode=="desk" and dragging==-1:
 			desk()
-			say("Посылка в лотке справа. Перетащи коробку на коврик и нажми на неё.")
+			for i in arrived:
+				var parcel = pack[i]
+				glide(i,parcel,parcel.global_position+Vector3.UP*55,Vector3(0.,.09,0.),parcel.scale*.92)
+			say(guidance() if placed[CASE]==TRAY else "Забери заказ справа или нажми «Посылки».")
 		elif mode=="shop":
-			show_product(product)
+			show_product(product,viewing)
 		elif mode=="bench":
 			bench.warn("Заказ уже в лотке. Можно вернуться к столу за посылкой.")
 
 func footprint(i,boxed):
 	if boxed:
 		return Vector2(68,76)
-	return [Vector2(125,124),Vector2(24,24),Vector2(54,67),Vector2(76,72)][i]
+	return [Vector2(125,124),Vector2(24,24),Vector2(54,67),Vector2(76,72),Vector2(170,182),Vector2(entry(GPU).length*.5,70)][i]
 
 func free_spot(i,boxed,want):
+	if i==CASE:
+		return CASE_CENTER
 	var half = footprint(i,boxed)
 	var shift = Vector2(0,31) if i==0 and not boxed else Vector2.ZERO
 	var best = Vector2.INF
@@ -482,14 +723,14 @@ func free_spot(i,boxed,want):
 		for y in range(-60,352,20):
 			options.append(Vector2(x,y))
 	for option in options:
-		var middle = (option+shift).clamp(MAT.position+half,MAT.end-half)
+		var middle = (option+shift).clamp(Vector2(-98,-70)+half,MAT.end-half)
 		var diff = (middle-shift).distance_squared_to(want)
 		if diff>=score:
 			continue
 		var space = Rect2(middle-half,2*half)
 		var good = true
-		for j in 4:
-			if i==j or installed(j) or placed[j]<BOX:
+		for j in TITLE.size():
+			if i==j or j==CASE or installed(j) or placed[j]<BOX:
 				continue
 			var center = spots[j]+(Vector2(0,31) if j==0 and placed[j]==LOOSE else Vector2.ZERO)
 			var radius = footprint(j,placed[j]!=LOOSE)
@@ -505,33 +746,71 @@ func free_spot(i,boxed,want):
 func unseal(i):
 	placed[i] = OPEN
 	arrange()
-	var tween = create_tween().set_parallel().set_trans(Tween.TRANS_SINE)
+	var tween = create_tween().set_parallel().set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	travel[i] = tween
+	tween.tween_property(objects[i],"position:y",85.,.48).from(24.)
 	for side in ["LeftLid","RightLid"]:
 		var flap = pack[i].get_node(side)
-		tween.tween_property(flap,"rotation:z",flap.rotation.z,.35).from(0.)
-	say("Коробка открыта. Перетащи деталь на коврик или нажми на неё.")
+		tween.tween_property(flap,"rotation:z",flap.rotation.z,.51).from(0.)
+	say("Нажми на деталь или перетащи её в корпус." if i in [0,3,GPU] else "Коробка открыта. Перетащи деталь на коврик или нажми на неё.")
 	save_game()
 
-func place(i,want,boxed):
-	var pos = free_spot(i,boxed,want)
-	if not pos.is_finite():
-		say("Здесь тесно. Сдвинь другую деталь к краю коврика.")
+func mount(i):
+	if i!=CASE and not mounted[CASE]:
+		say("Распакуй корпус на левой стороне коврика.")
 		arrange()
 		return
+	if i==GPU:
+		if not fits(choices[i]):
+			say("Карта %d мм, в корпус войдёт до %d мм. Верни карту в магазине." % [entry(i).length,entry(CASE).limit])
+			arrange()
+			return
+		if not mounted[0]:
+			say("Сначала поставь плату. Видеокарта вставляется в её длинный слот PCIe.")
+			arrange()
+			return
+	var obj = objects[i]
+	var start = obj.position
+	var angle = obj.rotation
+	var size_before = obj.scale
+	mounted[i] = true
+	placed[i] = LOOSE
+	desk()
+	glide(i,obj,start,angle,size_before)
+	save_game()
+	say({CASE:"Корпус на столе. Теперь можно ставить плату и блок питания.",
+		0:"Плата на стойках. Щёлкни по ней внутри корпуса, чтобы открыть сокет.",
+		3:"Блок в нижнем отсеке. Нажми на него, чтобы испытать сборку.",
+		GPU:"Карта в верхнем слоте PCIe. Нажми на блок питания для проверки."}[i])
+
+func place(i,want,boxed):
+	if not boxed and (i==CASE or (i in [0,3,GPU] and want.x < -98)):
+		mount(i)
+		return
+	var pos = free_spot(i,boxed,want)
+	if not pos.is_finite():
+		say("Здесь тесно. Установи плату или блок питания прямо из коробки.")
+		arrange()
+		return
+	var obj = pack[i] if boxed else objects[i]
+	var start = obj.global_position
+	var size_before = obj.scale
 	spots[i] = pos
 	placed[i] = BOX if boxed else LOOSE
-	arrange()
 	save_game()
 	desk()
+	glide(i,obj,start,obj.rotation,size_before)
 	if boxed:
 		say("Нажми на коробку, чтобы достать деталь.")
 	else:
-		say(["Открой плату щелчком. Из крупного плана всегда можно вернуться к столу.",
+		say(["Перетащи плату в корпус или щёлкни по ней для установки.",
 			"Положи чип на открытый сокет. Если рамка закрыта, сначала нажми на плату.",
-			"Здесь радиатор, вентилятор и паста. Нажми на кулер, чтобы подготовить его.","Нажми на блок питания, чтобы испытать сборку под нагрузкой."][i])
+			"Здесь радиатор, вентилятор и паста. Нажми на кулер, чтобы подготовить его.",
+			"Перетащи блок в корпус или щёлкни по нему для установки.","",
+			"Перетащи карту на плату или нажми на карту для установки."][i])
 
 func collect():
-	var i = placed.find(TRAY)
+	var i = CASE if placed[CASE]==TRAY else placed.find(TRAY)
 	if i>=0:
 		place(i,spots[i],true)
 	elif SHIPPING in placed:
@@ -551,6 +830,10 @@ func say(value):
 func guidance():
 	if working:
 		return bench.copy.text+" "+bench.tip.text
+	if placed[CASE]==SHOP:
+		return "Я Винтик. Открой магазин на мониторе и выбери корпус. От него зависит, какие детали поместятся внутри."
+	if placed[CASE]>=TRAY and not mounted[CASE]:
+		return "Слева на коврике коробка с корпусом. Нажми на неё, чтобы распаковать и поставить корпус."
 	if TRAY in placed:
 		return "Справа в лотке лежит заказ. Перетащи коробку на коврик."
 	if OPEN in placed:
@@ -560,7 +843,9 @@ func guidance():
 	if SHIPPING in placed:
 		return "Заказ в пути. Можешь открыть магазин или заняться деталями на столе."
 	if placed[0]!=LOOSE:
-		return "Я Винтик. Открой магазин на мониторе. Для начала я бы взял плату, но выбирать тебе."
+		return "В магазин за платой? Её можно поставить прямо в открытый корпус."
+	if not mounted[0]:
+		return "Перетащи плату в корпус или нажми на неё для установки."
 	if progress==2 and placed[1]!=LOOSE:
 		return "Сокет открыт. Закажи процессор на мониторе и принеси его к плате."
 	if progress==6 and placed[2]!=LOOSE:
@@ -580,14 +865,14 @@ func table_point(p):
 func pick(p):
 	if p.y>=630 or Rect2(1146,18,108,42).has_point(p):
 		return -1
-	for i in [3,2,1,0]:
+	for i in [CASE,3,2,1,GPU,0]:
 		if installed(i) or placed[i]<TRAY:
 			continue
 		var boxed = placed[i]!=LOOSE
 		var obj = pack[i] if boxed else objects[i]
 		var center = camera.unproject_position(obj.global_position)
 		var half = footprint(i,boxed)
-		var height = 78 if boxed else [28,9,166,92][i]
+		var height = 78 if boxed else [28,9,166,92,190,50][i]
 		if not boxed and i==0:
 			center.y+=24
 			if installed(2):
@@ -595,16 +880,28 @@ func pick(p):
 		var area = Rect2(center-Vector2(half.x,half.y*.79+height*.62),Vector2(half.x*2,half.y*1.58+height*.62))
 		if area.has_point(p):
 			return i
+	if mounted[CASE] and Rect2(178,270,356,345).has_point(p):
+		if mounted[3] and p.distance_to(camera.unproject_position(mount_point(3)+Vector3(0,45,36)))<70:
+			return 3
+		if mounted[GPU]:
+			var mid = camera.unproject_position(mount_point(GPU))
+			var ext = Vector2(entry(GPU).length*SCALE*.5,39)
+			if Rect2(mid-ext,ext*2).has_point(p):
+				return GPU
+		return 0 if mounted[0] else CASE
 	if Rect2(68,0,388,188).has_point(p):
-		return 4
-	if Rect2(504,93,164,159).has_point(p):
-		return 5
-	if Rect2(669,84,598,211).has_point(p):
 		return 6
+	if Rect2(504,93,164,159).has_point(p):
+		return 7
+	if Rect2(669,84,598,211).has_point(p):
+		return 8
 	return -1
 
 func _process(dt):
 	tick += dt
+	if mode=="shop":
+		preview.rotation.y = lerp_angle(preview.rotation.y,spin.x,1.-exp(-14*dt))
+		preview.rotation.x = lerp_angle(preview.rotation.x,spin.y,1.-exp(-14*dt))
 	if mode=="test" and testing:
 		run_load(dt)
 	deliver()
@@ -617,9 +914,9 @@ func _process(dt):
 		picked = pick(p)
 		caption.visible = picked>=0 or dragging>=0
 		if dragging>=0:
-			caption.text = "Отпусти на коврике"
+			caption.text = "В корпус" if dragging in [0,3,GPU] and placed[dragging]>=OPEN and p.x<542 else "Отпусти на коврике"
 		elif picked>=0:
-			caption.text = ["Магазин","Спросить Винтика","Лоток посылок"][picked-4] if picked>=4 else TITLE[picked]+("   /   Распаковать" if placed[picked]==BOX else "")
+			caption.text = ["Магазин","Спросить Винтика","Лоток посылок"][picked-6] if picked>=6 else TITLE[picked]+("   /   Распаковать" if placed[picked]==BOX else "")
 		caption.position = Vector2(clampf(p.x-205,2,868),clampf(p.y-50,6,582))
 
 func _input(e):
@@ -632,17 +929,23 @@ func _input(e):
 			dragging = -1
 			arrange()
 		return
-	if mode=="shop" and e is InputEventMouseMotion and e.button_mask&MOUSE_BUTTON_MASK_LEFT and e.position.x<676:
-		preview.rotation.y += e.relative.x*.012
-		preview.rotation.x = clampf(preview.rotation.x+e.relative.y*.012,-PI,PI)
+	if mode=="shop" and product>=CASE and e is InputEventMouseButton and e.button_index==MOUSE_BUTTON_LEFT and e.pressed and Rect2(28,520,581,105).has_point(e.position):
+		show_product(product,int(e.position.x>=319))
+		return
+	if mode=="shop" and e is InputEventMouseMotion and e.button_mask&MOUSE_BUTTON_MASK_LEFT and e.position.x<640:
+		spin.x += e.relative.x*.012
+		spin.y = clampf(spin.y+e.relative.y*.012,-PI,PI)
 	if mode!="desk":
 		return
 	if e is InputEventMouseMotion and dragging>=0:
+		if e.position.distance_to(origin)<7:
+			return
 		var point = table_point(e.position)+drag_offset
 		var obj = objects[dragging] if placed[dragging]>=OPEN else pack[dragging]
 		if placed[dragging]==OPEN:
-			obj.scale = Vector3.ONE*1000
-		obj.global_position = Vector3(point.x,35,point.y)
+			var fraction = smoothstep(7.,96.,e.position.distance_to(origin))
+			obj.scale = Vector3.ONE*1000*lerpf([.45,1.,.79,.72,.29,.36][dragging],1.,fraction)
+		obj.global_position = Vector3(point.x,65 if placed[dragging]==OPEN else 35,point.y)
 		if dragging==0:
 			for j in [1,2]:
 				if installed(j):
@@ -653,10 +956,14 @@ func _input(e):
 	if e.pressed:
 		var i = pick(p)
 		match i:
-			4: storefront()
-			5: chat()
-			6: collect()
-			0,1,2,3:
+			6: storefront()
+			7: chat()
+			8: collect()
+			0,1,2,3,4,5:
+				if mounted[i]:
+					open_part(i)
+					return
+				stop_motion(i)
 				dragging = i
 				origin = p
 				var base = pack[i].global_position if placed[i]!=LOOSE else objects[i].position
@@ -664,16 +971,28 @@ func _input(e):
 	elif dragging>=0:
 		var i = dragging
 		dragging = -1
-		arrange()
 		if p.distance_to(origin)<7:
+			arrange()
 			match placed[i]:
-				TRAY: place(i,spots[i],true)
+				TRAY:
+					if i==CASE:
+						unseal(i)
+					else:
+						place(i,spots[i],true)
 				BOX: unseal(i)
-				OPEN: place(i,spots[i],false)
+				OPEN:
+					if i in [0,3,GPU] and mounted[CASE]:
+						mount(i)
+					else:
+						place(i,spots[i],false)
 				LOOSE: open_part(i)
+		elif placed[i]>=OPEN and i in [0,3,GPU] and mounted[CASE] and Rect2(178,245,356,365).has_point(p):
+			mount(i)
 		elif not MAT.has_point(table_point(p)):
+			arrange()
 			say("Оставь деталь на зелёном коврике.")
-		elif i in [1,2] and placed[i]==LOOSE and placed[0]==LOOSE and table_point(p).distance_to(spots[0])<108:
+		elif i in [1,2] and placed[i]==LOOSE and mounted[0] and table_point(p).distance_to(CASE_CENTER)<180:
+			arrange()
 			if i==1 and progress!=2:
 				say("Сначала открой рычаг и рамку на плате.")
 			elif i==2 and progress<6:
@@ -682,10 +1001,6 @@ func _input(e):
 				open_part(0)
 		else:
 			place(i,table_point(p)+drag_offset,placed[i]<OPEN)
-
-func select_power(value):
-	watts = value
-	show_product(3)
 
 func diagnostics():
 	mode = "test"
@@ -698,7 +1013,8 @@ func diagnostics():
 	btn(837,113,134,"К столу",desk)
 	txt(310,179,657,64,"БП на %d Вт. Выбери условную нагрузку стенда. Остальные узлы имитируются, твой ПК не участвует." % watts,17,PALE)
 	btn(310,254,312,"Офис   /   240 Вт",start_test.bind(240))
-	btn(656,254,312,"Игра   /   500 Вт",start_test.bind(500),true)
+	var game_load = 250+entry(GPU).draw if mounted[GPU] else 500
+	btn(656,254,312,"Игра   /   %d Вт"%game_load,start_test.bind(game_load),true)
 	panel(310,325,658,12,Color("37444c"))
 	bar = ColorRect.new()
 	layer.add_child(bar)
@@ -767,6 +1083,7 @@ func refund():
 	if testing or placed[3]!=LOOSE:
 		return
 	placed[3] = SHOP
+	mounted[3] = false
 	last_fault = ""
 	save_game()
 	desk()
@@ -820,10 +1137,16 @@ func submit(value):
 	send.disabled = true
 	answer.text = "Думаю…"
 	var catalog = {}
-	for i in 4:
-		catalog[IDS[i]] = {"name":product_name(i),"state":status(i),"price":price(i),"description":INFO[i]}
+	for i in TITLE.size():
+		catalog[IDS[i]] = {"name":product_name(i),"state":status(i),"price":price(i),"description":Catalog.notes(i,entry(i))}
 	var error = last_fault if previous_mode=="test" else (bench.feedback.text if working else "")
-	bot.ask(value,{"catalog":catalog,"balance":balance(),"advice":context_advice(),"cooler_preparation":prep,
+	var fit = "Начни с корпуса. Сравни предел длины карты в его описании с длиной видеокарты."
+	if placed[CASE]!=SHOP:
+		fit = "В %s поместится карта длиной до %d мм." % [product_name(CASE),entry(CASE).limit]
+		if placed[GPU]!=SHOP:
+			fit += " У тебя %s, длина %d мм. " % [product_name(GPU),entry(GPU).length]
+			fit += "По длине подходит. Ставь в верхний слот PCIe на плате." if fits(choices[GPU]) else "Не войдёт. Верни её через раздел видеокарт."
+	bot.ask(value,{"catalog":catalog,"fit":fit,"balance":balance(),"advice":context_advice(),"cooler_preparation":prep,
 		"error":error,"board":bench.lesson.steps[progress][0],"screen":previous_mode,"paste_dots":bench.dots.size()})
 
 func show_answer(value,source,_part):
@@ -850,7 +1173,7 @@ func close_chat():
 	else:
 		desk()
 		if pointed>=0:
-			var item = 0 if installed(pointed) else pointed
+			var item = 0 if pointed in [1,2] and installed(pointed) else pointed
 			var here = Vector2(260,130)
 			if placed[item]>=TRAY:
 				var model = objects[item] if placed[item]==LOOSE else pack[item]
