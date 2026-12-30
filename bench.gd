@@ -1,5 +1,17 @@
 extends Node3D
 
+signal changed
+signal leave
+signal ask
+var stocked := [true,true,true]
+var prepared := 0
+var hints := true
+var paused := false
+var missing := -1
+var skip_confirm := false
+var hints_button: Button
+var note: Label
+
 const LESSON = "res://lesson.ru.json"
 const TOWER = ["Tower", "West", "East"]
 const HANDLE = Vector3(34, 0, -55)
@@ -23,7 +35,6 @@ var heading: Label
 var copy: Label
 var tip: Label
 var phase: Label
-var count: Label
 var feedback: Label
 var action: Button
 var erase: Button
@@ -148,20 +159,34 @@ func setup_hud():
 	overlay.size = Vector2(1280,720)
 	overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	overlay.draw.connect(draw_overlay)
-	label_at(969,30,157,36,"Мастерская",21,IVORY,true)
+	label_at(969,30,157,36,"Винтик",21,IVORY,true)
 	phase = label_at(921,105,245,30,"",17,AMBER,true)
-	count = label_at(1164,105,84,30,"",16,MUTED)
-	count.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	heading = label_at(921,166,337,76,"",27,IVORY,true)
 	copy = label_at(921,248,327,145,"",19)
 	feedback = label_at(921,402,327,76,"",17,AMBER)
 	action = button_at(921,481,327,"",act,true)
 	erase = button_at(921,532,327,"Очистить крышку",clear_paste)
-	label_at(921,594,327,23,"При настоящей сборке",16,IVORY,true)
+	note = label_at(921,594,327,23,"При настоящей сборке",16,IVORY,true)
 	tip = label_at(921,622,327,94,"",15,MUTED)
-	label_at(24,674,726,30,"ПКМ   Обзор      Колесо   Масштаб      СКМ   Сдвиг      F   К детали",16,MUTED)
+	label_at(24,674,510,30,"ПКМ   Обзор      Колесо   Масштаб      СКМ   Сдвиг",16,MUTED)
 	focus_button = button_at(742,663,124,"К детали",reset_camera)
-	button_at(1136,24,112,"Сначала",restart)
+	button_at(1114,24,134,"К столу",func(): leave.emit())
+	hints_button = button_at(1101,96,147,"Скрыть советы",toggle_hints)
+	button_at(544,663,184,"Спросить Винтика",ask.emit)
+
+func toggle_hints():
+	hints = not hints
+	refresh_hints()
+	changed.emit()
+
+func refresh_hints():
+	hints_button.text = "Скрыть советы" if hints else "Подсказать"
+	if missing<0:
+		heading.text = lesson.steps[step][0] if hints or step>=13 else lesson.parts[1 if step<6 else 2]
+	copy.visible = hints or missing>=0
+	tip.visible = hints
+	note.visible = hints
+	overlay.queue_redraw()
 
 func draw_overlay():
 	overlay.draw_rect(Rect2(889,0,391,720),PANEL)
@@ -171,13 +196,13 @@ func draw_overlay():
 		hex.append(Vector2(939,46)+Vector2.from_angle(i*PI/3+PI/6)*17)
 	overlay.draw_polyline(hex,AMBER,3,true)
 	overlay.draw_circle(Vector2(939,46),6,AMBER,false,3,true)
-	for i in 13:
-		overlay.draw_rect(Rect2(921+i*25.4,84,22,4),AMBER if i<=step else DIM)
 	overlay.draw_line(Vector2(921,583),Vector2(1248,583),DIM)
-	if blocked or orbiting or moving_view:
+	if blocked or orbiting or moving_view or missing>=0:
 		return
 	var marks = targets()
 	for i in marks.size():
+		if not hints and hover!=i and drag=="" and holding!=i:
+			continue
 		var p := cam.unproject_position(marks[i])
 		if not Rect2(16,16,855,615).has_point(p) or cam.is_position_behind(marks[i]):
 			continue
@@ -308,7 +333,11 @@ func restart():
 	enter(0)
 
 func enter(index):
+	if index==7:
+		index += prepared
 	step = index
+	skip_confirm = false
+	missing = 1 if step==2 and not stocked[1] else (2 if step==6 and not stocked[2] else -1)
 	hover = -1
 	drag = ""
 	snapped = false
@@ -319,7 +348,7 @@ func enter(index):
 		parts[key].global_position = homes[key]
 		parts[key].rotation = Vector3.ZERO
 		parts[key].visible = step not in [7,8]
-	parts.CPU.visible = step>=2 and step not in [7,8]
+	parts.CPU.visible = step>=2 and step not in [7,8] and stocked[1]
 	parts.Cover.visible = step<=5
 	parts.Lever.rotation.x = 1.42 if step in [1,2,3,4] else 0.0
 	parts.Frame.rotation.x = -1.78 if step in [2,3] else 0.0
@@ -349,14 +378,24 @@ func enter(index):
 	copy.text = content[1]
 	tip.text = content[2]
 	phase.text = ["Процессор","Термопаста","Охлаждение","Проверка"][0 if step<6 else (1 if step==6 else (2 if step<13 else 3))]
-	count.text = "%02d  /  13" % mini(13,step+1)
 	action.visible = step in [2,6,13,14]
 	action.text = {2:"Повернуть на 90°   (R)",6:"Перейти к кулеру",13:"Снять и изучить отпечаток",14:"Очистить и повторить"}.get(step,"")
 	erase.visible = step==6
+	if missing>=0:
+		heading.text = "Сокет открыт" if missing==1 else "Процессор на месте"
+		copy.text = "Теперь понадобится процессор. Я подожду здесь, пока ты за ним сходишь." if missing==1 else "Паста идёт в комплекте с кулером. Забери его со стола, когда будешь готов."
+		action.visible = true
+		action.text = "Вернуться к столу"
+		erase.hide()
+	refresh_hints()
 	reset_camera()
 	update_feedback()
+	changed.emit()
 
 func update_feedback():
+	if missing>=0:
+		feedback.text = ""
+		return
 	match step:
 		2:
 			feedback.text = "Метки совпадают по направлению" if turns==0 else "Поверни чип на нужный угол"
@@ -384,14 +423,20 @@ func warn(message):
 func act():
 	if blocked:
 		return
+	if missing>=0:
+		leave.emit()
+		return
 	match step:
 		2:
 			turns = (turns+1)%4
 			parts.CPU.rotation.y = turns*PI/2
 			update_feedback()
+			changed.emit()
 		6:
-			if dots.is_empty():
-				warn("Сначала нанеси пасту. Без неё между поверхностями останется воздух.")
+			if dots.is_empty() and not skip_confirm:
+				skip_confirm = true
+				action.text = "В симуляции без пасты"
+				warn("Без пасты процессор может перегреться. Повторное нажатие продолжит опыт.")
 			else:
 				enter(7)
 		13:
@@ -408,7 +453,11 @@ func clear_paste():
 	for dot in dots:
 		dot.obj.queue_free()
 	dots.clear()
+	if step==6:
+		skip_confirm = false
+		action.text = "Перейти к кулеру"
 	update_feedback()
+	changed.emit()
 
 func matched(i):
 	for dot in dots:
@@ -417,6 +466,8 @@ func matched(i):
 	return false
 
 func add_dot(point):
+	skip_confirm = false
+	action.text = "Перейти к кулеру"
 	if dots.size()>=24:
 		warn("Слишком много пасты. Очисти крышку и попробуй ещё раз.")
 		return
@@ -501,6 +552,9 @@ func end_drag():
 		enter(step+1)
 
 func click_part(p):
+	if missing>=0:
+		warn("Вернись к столу за деталью.")
+		return
 	var hit = closest(p)
 	if step==6:
 		var pos = plane_point(p,DROP.y)
@@ -578,9 +632,13 @@ func _process(dt):
 			update_feedback()
 			if screw_turns==[2,2]:
 				enter(11)
+			else:
+				changed.emit()
 	overlay.queue_redraw()
 
 func release_hold():
+	if holding>=0 and step==6:
+		changed.emit()
 	if holding>=0 and step==10:
 		var screw = parts.West if holding==0 else parts.East
 		screw.rotation.y = 0
@@ -589,10 +647,10 @@ func release_hold():
 	overlay.queue_redraw()
 
 func _input(event):
-	if blocked:
+	if blocked or paused:
 		return
 	if event is InputEventKey and event.pressed and not event.echo:
-		if event.keycode==KEY_R and step==2:
+		if event.keycode==KEY_R and step==2 and missing<0:
 			act()
 		if event.keycode==KEY_F and drag=="":
 			reset_camera()

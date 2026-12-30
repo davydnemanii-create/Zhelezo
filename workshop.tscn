@@ -1,0 +1,23 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://workshop.gd" id="1"]
+[ext_resource type="PackedScene" path="res://bench.tscn" id="2"]
+[ext_resource type="PackedScene" path="res://room.glb" id="3"]
+
+[node name="Workshop" type="Node3D"]
+script = ExtResource("1")
+
+[node name="Bench" parent="." instance=ExtResource("2")]
+
+[node name="Room" type="Node3D" parent="."]
+
+[node name="Furniture" parent="Room" instance=ExtResource("3")]
+scale = Vector3(1000, 1000, 1000)
+
+[node name="Camera" type="Camera3D" parent="Room"]
+projection = 1
+size = 720
+far = 4000
+
+[node name="Interface" type="CanvasLayer" parent="."]
+layer = 3
