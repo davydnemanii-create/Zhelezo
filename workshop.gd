@@ -2,19 +2,25 @@ extends Node3D
 
 var save_path = "user://workshop-v1.json"
 const Catalog = preload("res://catalog.gd")
-const TITLE = ["Материнская плата", "Процессор", "Кулер", "Блок питания", "Корпус", "Видеокарта"]
-const IDS = ["board","cpu","cooler","psu","case","gpu"]
+const TITLE = ["Материнская плата", "Процессор", "Кулер", "Блок питания", "Корпус", "Видеокарта", "Оперативная память", "SSD M.2"]
+const IDS = ["board","cpu","cooler","psu","case","gpu","ram","ssd"]
 const CASE = 4
 const GPU = 5
-const BUDGET = 1300
+const RAM = 6
+const SSD = 7
+const MONITOR = 8
+const ROBOT = 9
+const TRAY_AREA = 10
+const BOX_SCALE = [.45,1.,.79,.72,.29,.36,.88,1.]
+const BUDGET = 1450
 const CASE_CENTER = Vector2(-344,211)
 const SCALE = .91
 const DESK_VIEW = 800.
 const FREE_LEFT = -130.
 const TOOLBAR_Y = 636
-var choices := [0,0,0,0,0,0]
+var choices := [0,0,0,0,0,0,0,0]
 var viewing := 0
-var mounted := [false,false,false,false,false,false]
+var mounted := [false,false,false,false,false,false,false,false]
 var enclosure := Node3D.new()
 var travel := {}
 var spin := Vector2.ZERO
@@ -43,9 +49,9 @@ const STATE = ["В магазине","В пути","В лотке","В коро�
 @onready var furniture = $Room/Furniture
 var set3d := {}
 @onready var ui = $Interface
-var placed := [SHOP,SHOP,SHOP,SHOP,SHOP,SHOP]
-var arrival := [0.0,0.0,0.0,0.0,0.0,0.0]
-const DEFAULT_SPOTS = [Vector2(34,59),Vector2(60,297),Vector2(407,53),Vector2(418,286),CASE_CENTER,Vector2(228,168)]
+var placed := [SHOP,SHOP,SHOP,SHOP,SHOP,SHOP,SHOP,SHOP]
+var arrival := [0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0]
+const DEFAULT_SPOTS = [Vector2(34,59),Vector2(60,297),Vector2(407,53),Vector2(418,286),CASE_CENTER,Vector2(228,168),Vector2(211,-30),Vector2(211,330)]
 var spots := DEFAULT_SPOTS.duplicate()
 var pack := []
 var objects := []
@@ -74,6 +80,7 @@ var transition := CanvasLayer.new()
 const Vintik = preload("res://vintik.gd")
 var options = preload("res://options.gd").new()
 var inside = preload("res://case_view.gd").new()
+var modules = preload("res://modules.gd").new()
 var monitor_move: Tween
 var save_enabled := true
 var previous_mode := ""
@@ -90,6 +97,8 @@ func _ready():
 	if not InputMap.action_has_event("ui_toggle_fullscreen",key):
 		InputMap.action_add_event("ui_toggle_fullscreen",key)
 	save_enabled = not OS.get_cmdline_user_args().has("--test-workshop")
+	add_child(modules)
+	modules.setup(self)
 	setup_room()
 	add_child(options)
 	options.setup(self)
@@ -137,6 +146,7 @@ func setup_room():
 	letter(set3d.Monitor,"Магазин",Vector3(0,.038,.016),36,GOLD)
 	letter(set3d.Monitor,"Комплектующие для ПК",Vector3(0,.002,.016),19,Color.WHITE)
 	letter(set3d.Monitor,"Открыть каталог",Vector3(0,-.051,.016),21,Color("80e6d2"))
+	set3d.Vintik.position = Vector3(-.159,.05,-.205)
 	set3d.Vintik.rotation.x = -.5
 	set3d.Eyes.reparent(set3d.Vintik,false)
 	for lid in [set3d.LeftLid,set3d.RightLid,set3d.Seal]:
@@ -150,7 +160,7 @@ func setup_room():
 	for i in TITLE.size():
 		var parcel = set3d.Parcel.duplicate()
 		furniture.add_child(parcel)
-		letter(parcel.get_node("Seal"),["MB","CPU","FAN","PSU","CASE","GPU"][i],Vector3(.038,.079,.006),15,Color("392215"),-PI/2)
+		letter(parcel.get_node("Seal"),["MB","CPU","FAN","PSU","CASE","GPU","RAM","SSD"][i],Vector3(.038,.079,.006),15,Color("392215"),-PI/2)
 		pack.append(parcel)
 		var item := Node3D.new()
 		room.add_child(item)
@@ -181,6 +191,8 @@ func setup_room():
 					if i==CASE:
 						piece.position -= socket_offset(v)/1000.
 						piece.visible = not key.begins_with("Base")
+		if i in [RAM,SSD]:
+			modules.make_product(i,item)
 		item.scale = Vector3.ONE*1000
 		objects.append(item)
 		var model = item.duplicate()
@@ -188,6 +200,7 @@ func setup_room():
 		model.hide()
 		stock.append(model)
 	kit.free()
+	modules.attach()
 
 func letter(parent,value,where,size,tint,angle=0.0):
 	var l := Label3D.new()
@@ -264,6 +277,7 @@ func save_game(slot=0):
 		"turns":bench.turns,"screws":bench.screw_turns,"last":bench.last,"paste":dots}
 	data.saved = Time.get_datetime_string_from_system(false,true).left(16)
 	data.balance = balance()
+	data.modules = modules.snapshot()
 	data.power = inside.connected
 	data.polarity = inside.flipped
 	var path = slot_path(slot)
@@ -291,7 +305,7 @@ func read_save(slot):
 		if not data.get(key) is Array:
 			return {}
 	var count = data.items.size()
-	if (slot>0 and count!=TITLE.size()) or count not in [4,TITLE.size()] or data.spots.size()!=count or data.eta.size()!=count or data.screws.size()!=2:
+	if (slot>0 and count==4) or count not in [4,6,TITLE.size()] or data.spots.size()!=count or data.eta.size()!=count or data.screws.size()!=2:
 		return {}
 	var numbers = data.items+data.eta+data.screws
 	for key in ["turns","last","progress","prep"]:
@@ -307,7 +321,9 @@ func read_save(slot):
 	for value in numbers:
 		if typeof(value) not in [TYPE_INT,TYPE_FLOAT] or not is_finite(value):
 			return {}
-	if count==TITLE.size():
+	if count==TITLE.size() and not modules.valid_save(data.get("modules")):
+		return {}
+	if count>=6:
 		for key in ["choices","mounted"]:
 			if not data.get(key) is Array or data[key].size()!=count:
 				return {}
@@ -328,7 +344,7 @@ func restore(slot=0):
 		arrival[i] = float(data.eta[i])
 	watts = 650 if data.get("watts")==650 else 300
 	choices[3] = int(watts==650)
-	if count==TITLE.size():
+	if count>=6:
 		for i in [0,3,CASE,GPU]:
 			if i>=CASE:
 				choices[i] = int(data.choices[i])
@@ -343,9 +359,11 @@ func restore(slot=0):
 			if placed[i]>=BOX:
 				# Separate the old positions so they cannot block one another.
 				spots[i] = [Vector2(34,29),Vector2(25,270),Vector2(238,22),Vector2(244,249)][i]
+	modules.restore(data.modules if count==TITLE.size() else {})
 	inside.restore(data.get("power",[]),data.get("polarity",[]))
 	progress = clampi(int(data.get("progress",0)),0,14)
 	prep = clampi(int(data.get("prep",0)),0,2)
+	bench.prepared = prep
 	speak = bool(data.get("hints",true))
 	bench.turns = int(data.get("turns",1))%4
 	bench.last = clampi(int(data.get("last",-1)),-1,1)
@@ -353,8 +371,7 @@ func restore(slot=0):
 		bench.screw_turns[i] = clampi(int(data.screws[i]),0,2)
 	for d in data.paste.slice(0,24):
 		if absf(d[0])<=13.6 and absf(d[1])<=13.6:
-			bench.add_dot(Vector2(d[0],d[1]))
-			bench._process(clampf((d[2]-.8)/2.2,0,3))
+			bench.add_dot(Vector2(d[0],d[1]),clampf(d[2],.8,6.5))
 			bench.release_hold()
 	if progress==14:
 		bench.imprint()
@@ -381,6 +398,9 @@ func toggle_fullscreen():
 	window.mode = Window.MODE_WINDOWED if window.mode in [Window.MODE_FULLSCREEN,Window.MODE_EXCLUSIVE_FULLSCREEN] else Window.MODE_FULLSCREEN
 
 func desk():
+	if mode=="modules":
+		modules.leave()
+		blend_view()
 	var retreat = mode=="inspect" and not inside.animating
 	if monitor_move:
 		monitor_move.kill()
@@ -485,20 +505,22 @@ func mount_point(i):
 
 func arrange():
 	inside.sync()
+	modules.sync()
 	for i in TITLE.size():
 		stop_motion(i)
 		var box = pack[i]
+		box.scale = Vector3.ONE*(.74 if placed[i]==TRAY and i!=CASE else 1.)
 		box.visible = placed[i] in [TRAY,BOX,OPEN]
 		box.get_node("Seal").visible = placed[i]!=OPEN
 		box.get_node("LeftLid").rotation.z = 2.36 if placed[i]==OPEN else 0.0
 		box.get_node("RightLid").rotation.z = -box.get_node("LeftLid").rotation.z
 		if placed[i]==TRAY and i!=CASE:
-			box.global_position = Vector3([140,287,434,-7,0,581][i],15,-268)
+			box.global_position = Vector3([76,181,287,-30,0,393,498,604][i],15,-268)
 		else:
 			box.global_position = position_on_mat(i,true)
 		var item = objects[i]
-		item.visible = placed[i] in [LOOSE,OPEN]
-		if i>=CASE:
+		item.visible = placed[i] in [LOOSE,OPEN] and not (i in [RAM,SSD] and mounted[i])
+		if i in [CASE,GPU]:
 			for v in 2:
 				item.get_child(v).visible = choices[i]==v
 		item.scale = Vector3.ONE*1000
@@ -513,7 +535,7 @@ func arrange():
 			item.position = mount_point(i)
 			item.scale *= SCALE
 		elif placed[i]==OPEN:
-			item.scale *= [.45,1.0,.79,.72,.29,.36][i]
+			item.scale *= BOX_SCALE[i]
 			item.position.y = 85
 			if i==0:
 				item.position.z -= 14
@@ -546,6 +568,7 @@ func update_enclosure():
 	for node in enclosure.get_children():
 		node.free()
 	inside.mirror(enclosure)
+	modules.mirror(enclosure)
 	for i in [CASE,3,GPU]:
 		if mounted[i]:
 			var node = objects[i].duplicate()
@@ -563,6 +586,9 @@ func update_enclosure():
 
 func open_part(i):
 	if placed[i]!=LOOSE:
+		return
+	if i in [RAM,SSD]:
+		modules.open(i)
 		return
 	if i==CASE:
 		if mounted[0]:
@@ -623,7 +649,7 @@ func new_layer():
 	layer = Control.new()
 	layer.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	ui.add_child(layer)
-	if not options.reduced and mode in ["settings","saves","confirm","chat","test","inspect","shop"]:
+	if not options.reduced and mode in ["settings","saves","confirm","chat","test","inspect","shop","modules"]:
 		var t = layer.create_tween().set_parallel().set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 		t.tween_property(layer,"modulate:a",1.,.21).from(0.)
 		if mode!="inspect":
@@ -684,7 +710,7 @@ func saves(note=""):
 		if not data.is_empty():
 			title = "Без корпуса" if data.items[CASE]==SHOP else Catalog.entry(CASE,int(data.choices[CASE])).short
 			title += "   /   $%s" % str(data.get("balance","?")).trim_suffix(".0")
-			txt(309,y+45,385,31,"%s    ·    Куплено %d из 6" % [str(data.get("saved","")).left(16),6-data.items.count(float(SHOP))],15,PALE)
+			txt(309,y+45,385,31,"%s    ·    Куплено %d из %d" % [str(data.get("saved","")).left(16),data.items.size()-data.items.count(float(SHOP)),TITLE.size()],15,PALE)
 		txt(309,y+(24 if data.is_empty() else 13),382,35,title,19,Color.WHITE,true)
 		btn(701,y+21,160,"Записать" if exists else "Сохранить",confirm_slot.bind("save",slot) if exists else apply_slot.bind("save",slot),not exists)
 		if not data.is_empty():
@@ -732,7 +758,8 @@ func clear_work():
 	mounted.fill(false)
 	choices.fill(0)
 	testing = false
-	placed = [SHOP,SHOP,SHOP,SHOP,SHOP,SHOP]
+	placed.fill(SHOP)
+	modules.restore({})
 	progress = 0
 	prep = 0
 	watts = 300
@@ -763,8 +790,8 @@ func storefront():
 func show_options(i):
 	for node in swatches.get_children():
 		node.free()
-	swatches.visible = i>=CASE
-	if i<CASE:
+	swatches.visible = i in [CASE,GPU]
+	if not swatches.visible:
 		return
 	for k in 2:
 		var small = stock[i].get_child(k).duplicate()
@@ -795,12 +822,12 @@ func show_product(i,v=-1):
 		stock[j].visible = i==j
 	preview = stock[i]
 	spin = Vector2.ZERO
-	preview.scale = Vector3.ONE*[1460,7600,2070,2060,620,1430][i]
-	preview.position = Vector3(-327,[48,0,-128,-72,-34,0][i],0)
-	preview.rotation = Vector3(.14 if i==CASE else 0.,[.18,.15,1.0,.41,-.39,.17][i],0)
+	preview.scale = Vector3.ONE*[1460,7600,2070,2060,620,1430,3550,6050][i]
+	preview.position = Vector3(-327,[48,0,-128,-72,-34,0,0,0][i],0)
+	preview.rotation = Vector3(.14 if i==CASE else 0.,[.18,.15,1.0,.41,-.39,.17,1.23,.19][i],0)
 	spin = Vector2(preview.rotation.y,preview.rotation.x)
 	preview.rotation.y -= .18
-	if i>=CASE:
+	if i in [CASE,GPU]:
 		for k in 2:
 			var option = preview.get_child(k)
 			option.visible = viewing==k
@@ -809,14 +836,14 @@ func show_product(i,v=-1):
 	show_options(i)
 	var item = Catalog.entry(i,viewing)
 	panel(0,0,1280,78,SHELL)
-	for j in 6:
-		var tab = [CASE,0,1,2,GPU,3][j]
-		btn(24+j*178,18,166,["Плата","Процессор","Кулер","Блок питания","Корпус","Видеокарта"][tab],show_product.bind(tab),tab==i)
+	for j in TITLE.size():
+		var tab = [CASE,0,1,2,RAM,SSD,GPU,3][j]
+		btn(12+j*136,18,130,["Плата","Процессор","Кулер","Питание","Корпус","Видеокарта","Память","SSD M.2"][tab],show_product.bind(tab),tab==i)
 	btn(1106,18,146,"К столу",desk)
 	panel(640,78,640,642,SHELL)
 	txt(32,99,480,38,"Магазин    /    $%d" % balance(),22,Color.WHITE,true)
 	txt(32,137,540,32,"Игровые цены    ·    Вращай модель мышью",16,PALE)
-	if i>=3:
+	if i in [3,CASE,GPU]:
 		for k in 2:
 			var option = Catalog.entry(i,k)
 			btn(28+k*300,637,281,option.short+"   /   $%d" % option.price,show_product.bind(i,k),k==viewing)
@@ -897,7 +924,7 @@ func deliver():
 func footprint(i,boxed):
 	if boxed:
 		return Vector2(68,76)
-	return [Vector2(125,124),Vector2(24,24),Vector2(54,67),Vector2(76,72),Vector2(170,182),Vector2(entry(GPU).length*.5,70)][i]
+	return [Vector2(125,124),Vector2(24,24),Vector2(54,67),Vector2(76,72),Vector2(170,182),Vector2(entry(GPU).length*.5,70),Vector2(42,68),Vector2(42,15)][i]
 
 func free_spot(i,boxed,want):
 	if i==CASE:
@@ -997,7 +1024,8 @@ func place(i,want,boxed):
 			"Положи чип на открытый сокет. Если рамка закрыта, сначала нажми на плату.",
 			"Здесь радиатор, вентилятор и паста. Нажми на кулер, чтобы подготовить его.",
 			"Перетащи блок в корпус или щёлкни по нему для установки.","",
-			"Перетащи карту на плату или нажми на карту для установки."][i])
+			"Перетащи карту на плату или нажми на карту для установки.",
+			"Нажми на память, чтобы выбрать слоты на плате.","Нажми на SSD, чтобы открыть верхний разъём M.2."][i])
 
 func collect():
 	var i = CASE if placed[CASE]==TRAY else placed.find(TRAY)
@@ -1041,6 +1069,10 @@ func guidance():
 	if progress==6 and placed[2]!=LOOSE:
 		return "Процессор на месте. Термопаста приедет вместе с кулером."
 	if progress==13:
+		if modules.fault()!="":
+			return modules.fault()
+		if placed[SSD]==SHOP:
+			return "Для установки системы пригодится SSD. Загляни в раздел SSD M.2."
 		if not mounted[3]:
 			return "Кулер на месте. Установи блок питания в нижний отсек корпуса."
 		if inside.fault()!="":
@@ -1063,7 +1095,7 @@ func case_area():
 	return Rect2(start,end-start)
 
 func show_drop(p):
-	var in_case = mounted[CASE] and dragging in [0,3,GPU] and placed[dragging]>=OPEN and case_area().has_point(p)
+	var in_case = mounted[CASE] and dragging in [0,3,GPU,RAM,SSD] and placed[dragging]>=OPEN and case_area().has_point(p)
 	var area = case_area()
 	var blocked = in_case and dragging==GPU and (not mounted[0] or not fits(choices[GPU]))
 	if dragging in [1,2] and placed[dragging]==LOOSE and mounted[0] and area.has_point(p):
@@ -1071,6 +1103,9 @@ func show_drop(p):
 		caption.text = "Открыть плату"
 		if blocked:
 			caption.text = "Сначала открой сокет" if dragging==1 else "Сначала закрепи процессор"
+	elif in_case and dragging in [RAM,SSD]:
+		blocked = not mounted[0]
+		caption.text = "Сначала установи плату" if blocked else "Открыть разъёмы"
 	elif in_case:
 		caption.text = "Установить в корпус"
 		if blocked:
@@ -1103,14 +1138,17 @@ func show_drop(p):
 func pick(p):
 	if p.y>=TOOLBAR_Y:
 		return -1
-	for i in [CASE,3,2,1,GPU,0]:
+	for i in [CASE,RAM,SSD,3,2,1,GPU,0]:
 		if installed(i) or placed[i]<TRAY:
 			continue
 		var boxed = placed[i]!=LOOSE
 		var obj = pack[i] if boxed else objects[i]
 		var center = obj.global_position
 		var half = footprint(i,boxed)
-		var height = 78 if boxed else [28,9,166,92,190,50][i]
+		var height = 78 if boxed else [28,9,166,92,190,50,8,5][i]
+		if placed[i]==TRAY and i!=CASE:
+			half *= .74
+			height = 58
 		if not boxed and i==0:
 			center.z+=31
 			if installed(2):
@@ -1130,11 +1168,11 @@ func pick(p):
 				return GPU
 		return 0 if mounted[0] else CASE
 	if Rect2(69,0,350,172).has_point(p):
-		return 6
+		return MONITOR
 	if Rect2(433,66,127,166).has_point(p):
-		return 7
+		return ROBOT
 	if Rect2(558,43,682,186).has_point(p):
-		return 8
+		return TRAY_AREA
 	return -1
 
 func _process(dt):
@@ -1152,11 +1190,11 @@ func _process(dt):
 		refresh_message()
 		var p = get_viewport().get_mouse_position()
 		picked = pick(p)
-		caption.visible = (picked>=0 and picked!=6) or dragging>=0
+		caption.visible = (picked>=0 and picked!=MONITOR) or dragging>=0
 		if dragging<0:
 			drop_guide.hide()
 		if dragging<0 and picked>=0:
-			caption.text = ["Магазин","Спросить Винтика","Лоток посылок"][picked-6] if picked>=6 else TITLE[picked]+("   /   Распаковать" if placed[picked]==BOX else "")
+			caption.text = ["Магазин","Спросить Винтика","Лоток посылок"][picked-MONITOR] if picked>=MONITOR else TITLE[picked]+("   /   Распаковать" if placed[picked]==BOX else "")
 		if picked in [0,CASE] and mounted[picked] and dragging<0:
 			caption.text = "Заглянуть в корпус"
 		caption.size = Vector2(1,34)
@@ -1176,7 +1214,7 @@ func _input(e):
 			close_chat()
 		elif mode=="confirm":
 			saves()
-		elif mode in ["shop","saves","test","inspect","monitor"] or (mode=="bench" and bench.drag==""):
+		elif mode in ["shop","saves","test","inspect","monitor","modules"] or (mode=="bench" and bench.drag==""):
 			back()
 		elif dragging>=0:
 			dragging = -1
@@ -1185,7 +1223,10 @@ func _input(e):
 	if mode=="inspect":
 		inside.handle(e)
 		return
-	if mode=="shop" and product>=CASE and e is InputEventMouseButton and e.button_index==MOUSE_BUTTON_LEFT and e.pressed and Rect2(28,520,581,105).has_point(e.position):
+	if mode=="modules":
+		modules.handle(e)
+		return
+	if mode=="shop" and product in [CASE,GPU] and e is InputEventMouseButton and e.button_index==MOUSE_BUTTON_LEFT and e.pressed and Rect2(28,520,581,105).has_point(e.position):
 		show_product(product,int(e.position.x>=319))
 		return
 	if mode=="shop" and e is InputEventMouseMotion and e.button_mask&MOUSE_BUTTON_MASK_LEFT and e.position.x<640:
@@ -1201,7 +1242,7 @@ func _input(e):
 		var obj = objects[dragging] if placed[dragging]>=OPEN else pack[dragging]
 		if placed[dragging]==OPEN:
 			var fraction = smoothstep(7.,96.,e.position.distance_to(origin))
-			obj.scale = Vector3.ONE*1000*lerpf([.45,1.,.79,.72,.29,.36][dragging],1.,fraction)
+			obj.scale = Vector3.ONE*1000*lerpf(BOX_SCALE[dragging],1.,fraction)
 		obj.global_position = Vector3(point.x,65 if placed[dragging]==OPEN else 35,point.y)
 		if dragging==0:
 			for j in [1,2]:
@@ -1213,10 +1254,10 @@ func _input(e):
 	if e.pressed:
 		var i = pick(p)
 		match i:
-			6: approach_monitor()
-			7: chat()
-			8: collect()
-			0,1,2,3,4,5:
+			MONITOR: approach_monitor()
+			ROBOT: chat()
+			TRAY_AREA: collect()
+			0,1,2,3,4,5,RAM,SSD:
 				if mounted[i] and i in [CASE,0]:
 					inside.open_view()
 					return
@@ -1247,6 +1288,9 @@ func _input(e):
 					else:
 						place(i,spots[i],false)
 				LOOSE: open_part(i)
+		elif placed[i]>=OPEN and i in [RAM,SSD] and case_area().has_point(p):
+			arrange()
+			modules.open(i)
 		elif placed[i]>=OPEN and i in [0,3,GPU] and mounted[CASE] and case_area().has_point(p):
 			mount(i)
 		elif not MAT.has_point(table_point(p)):
@@ -1282,7 +1326,7 @@ func diagnostics():
 	layer.add_child(bar)
 	bar.position = Vector2(310,325)
 	bar.color = GOLD
-	report = txt(310,358,649,132,"Сначала установи процессор и радиатор. Проверь кабели БП и кнопку питания на JFP1.",18)
+	report = txt(310,358,649,132,"Проверь процессор, кулер, память и питание. Выбери нагрузку для диагностики сборки.",18)
 	power_led = txt(310,498,320,37,"POWER LED   /   погашен",16,PALE,true)
 	disk_led = txt(636,498,325,37,"HDD LED   /   погашен",16,PALE,true)
 	btn(310,553,314,"Вернуть БП за $%d" % price(3),refund)
@@ -1298,6 +1342,8 @@ func fault():
 		return "Стенд не запустился. Сначала установи процессор и радиатор."
 	if inside.fault()!="":
 		return inside.fault()
+	if modules.fault()!="":
+		return modules.fault()
 	if load_w>watts:
 		return "Питание отключилось. Нагрузка %d Вт превысила мощность БП %d Вт. Сработала защита. Верни блок и выбери более мощный." % [load_w,watts]
 	if progress==10:
@@ -1315,7 +1361,7 @@ func fault():
 func show_lights(running):
 	for k in 2:
 		var led = [power_led,disk_led][k]
-		var lit = running and inside.connected[6+k*2] and not inside.flipped[k]
+		var lit = running and (k==0 or modules.stage>=modules.LOCKED) and inside.connected[6+k*2] and not inside.flipped[k]
 		led.text = ["POWER LED","HDD LED"][k]+"   /   "+("горит" if lit else "погашен")
 		led.add_theme_color_override("font_color",Color("8deccc") if lit else PALE)
 
@@ -1326,7 +1372,7 @@ func start_test(load_value):
 	test_fault = fault()
 	test_clock = 0.0
 	show_lights(false)
-	if inside.fault()!="":
+	if inside.fault()!="" or modules.fault()!="":
 		last_fault = test_fault
 		report.text = test_fault
 		bar.size.x = 0
@@ -1350,7 +1396,7 @@ func run_load(dt):
 	if (overload and fraction*load_w>watts) or fraction>=1:
 		testing = false
 		last_fault = test_fault
-		report.text = test_fault if shutdown else "Стенд работает стабильно под нагрузкой %d Вт. Вентилятор подключён, перегрузки нет." % load_w
+		report.text = test_fault if shutdown else "Питание и охлаждение процессора в норме при %d Вт." % load_w
 		if shutdown:
 			show_lights(false)
 			bar.color = Color("ff795d")
@@ -1358,7 +1404,8 @@ func run_load(dt):
 			pulse.color = Color(.01,.015,.018,.18 if options.reduced else .97)
 			create_tween().tween_property(pulse,"color",Color.TRANSPARENT,.83)
 		else:
-			bar.color = Color("6adebb")
+			bar.color = GOLD if modules.film or modules.stage!=modules.REPLACED or false in modules.bolts else Color("6adebb")
+			report.text += "\n"+modules.summary()
 			if true in inside.flipped:
 				report.text += "\nПроверь полярность индикаторов на JFP1."
 
@@ -1446,7 +1493,7 @@ func close_chat():
 	else:
 		desk()
 		if pointed>=0:
-			var item = 0 if pointed in [1,2] and installed(pointed) else pointed
+			var item = 0 if pointed in [1,2,RAM,SSD] and installed(pointed) else pointed
 			var here = Vector2(260,130)
 			if placed[item]>=TRAY:
 				var model = objects[item] if placed[item]==LOOSE else pack[item]

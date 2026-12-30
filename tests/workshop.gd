@@ -80,6 +80,118 @@ func patch_cable(i,port):
 	w._input(motion)
 	point(dest,false)
 
+func tap(p):
+	point(p,true)
+	point(p,false)
+
+func move_item(from,to):
+	point(from,true)
+	var motion = InputEventMouseMotion.new()
+	motion.position = to
+	w._input(motion)
+	point(to,false)
+
+func seat(i):
+	var m = w.modules
+	tap(m.latch(i,0))
+	tap(m.target(i))
+	point(m.target(i),true)
+	m._process(.6)
+	point(m.target(i),false)
+
+func memory_build():
+	var m = w.modules
+	w.inside.open_view()
+	m.open(w.RAM)
+	check(w.mode=="shop" and w.product==w.RAM,"RAM from case")
+	await snap("ram-shop")
+	for i in [w.RAM,w.SSD]:
+		w.show_product(i)
+		if i==w.SSD:
+			await snap("ssd-shop")
+		w.buy(i)
+		w.arrival[i] = 0
+		w.deliver()
+	await snap("memory-tray")
+	for i in [w.RAM,w.SSD]:
+		await open_box(i)
+	tap(w.camera.unproject_position(w.objects[w.RAM].position))
+	await create_timer(.74).timeout
+	check(w.mode=="modules" and m.ram,"RAM on desk")
+	await snap("ram")
+	tap(m.latch(1,0))
+	await create_timer(.45).timeout
+	tap(m.target(1))
+	check("Вырез" in m.advice.text,"DIMM key mismatch")
+	m.turn()
+	await create_timer(.46).timeout
+	move_item(m.screen(Vector3(137,48,4)),m.target(1))
+	await create_timer(.47).timeout
+	tap(m.target(1))
+	check("защёлкнута" in w.fault(),"No boot if not latched")
+	await snap("ram-loose")
+	w.save_enabled = true
+	w.save_game()
+	w.desk()
+	check(w.restore() and w.bench.dots[0].diameter>3 and m.slots[1]==m.LOOSE,"Restore loose RAM")
+	w.save_enabled = false
+	w.options.reduced = true
+	m.open(w.RAM)
+	point(m.target(1),true)
+	m._process(.6)
+	point(m.target(1),false)
+	seat(0)
+	check(w.fault()=="" and "Один канал" in m.pairing(),"Adjacent same channel")
+	m.undo()
+	m.turn()
+	seat(1)
+	seat(3)
+	check("32 ГБ" in m.pairing(),"Dual channel")
+	await snap("ram-pair")
+	w.desk()
+	w.options.reduced = false
+	w.inside.open_view()
+	m.open(w.SSD)
+	await create_timer(.76).timeout
+	await snap("ssd")
+	for i in 2:
+		tap(m.bolt_point(i))
+		await create_timer(.46).timeout
+	tap(m.drive_point())
+	await create_timer(.47).timeout
+	await snap("ssd-film")
+	move_item(m.screen(m.PORT+Vector3(-46,14,32)),m.drive_point())
+	await create_timer(.47).timeout
+	check(m.stage==m.ANGLED,"M.2 inserted at angle")
+	await snap("ssd-angle")
+	w.options.reduced = true
+	for i in 3:
+		tap(m.drive_point())
+	for i in 2:
+		tap(m.bolt_point(i))
+	check("Перегрев" in m.summary(),"M.2 protective film")
+	w.desk()
+	w.open_part(3)
+	w.start_test(240)
+	w.run_load(2.4)
+	check("Перегрев SSD" in w.report.text and w.last_fault=="","Thermal throttling")
+	await snap("throttle")
+	w.desk()
+	m.open(w.SSD)
+	for i in 2:
+		tap(m.bolt_point(i))
+	tap(m.drive_point())
+	w.options.reduced = false
+	tap(m.screen(m.CAP+Vector3(-42,23,-35)))
+	await create_timer(.8).timeout
+	w.options.reduced = true
+	tap(m.drive_point())
+	for i in 2:
+		tap(m.bolt_point(i))
+	check("в норме" in m.summary(),"Repair M.2 cooling")
+	w.desk()
+	w.options.reduced = false
+
 func start():
 	w = factory.instantiate()
 	root.add_child(w)
@@ -93,7 +205,7 @@ func start():
 		check(root.mode==initial,"F11 restores window")
 	var edge = w.free_spot(3,true,Vector2(474,340))
 	check(edge==Vector2(474,340),"Outer mat accepts a parcel")
-	check(w.pick(w.camera.unproject_position(w.set3d.Vintik.global_position))==7,"Robot hotspot")
+	check(w.pick(w.camera.unproject_position(w.set3d.Vintik.global_position))==w.ROBOT,"Robot hotspot")
 	var esc = InputEventKey.new()
 	esc.pressed = true
 	esc.keycode = KEY_ESCAPE
@@ -172,6 +284,18 @@ func start():
 	resumed.desk()
 	check(resumed.progress==6 and resumed.prep==2 and resumed.bench.dots.size()==1 and resumed.placed==w.placed and resumed.mounted==w.mounted,"Restore workbench")
 	var legacy = JSON.parse_string(FileAccess.get_file_as_string(w.save_path))
+	legacy.modules.slots = [3,3,3,3]
+	var invalid = FileAccess.open(w.save_path,FileAccess.WRITE)
+	invalid.store_string(JSON.stringify(legacy))
+	invalid.close()
+	check(not resumed.restore() and resumed.progress==6,"Reject corrupt RAM without replacing work")
+	legacy.erase("modules")
+	for key in ["items","eta","spots","choices","mounted"]:
+		legacy[key].resize(6)
+	var six = FileAccess.open(w.save_path,FileAccess.WRITE)
+	six.store_string(JSON.stringify(legacy))
+	six.close()
+	check(resumed.restore() and resumed.mounted[0] and resumed.placed[w.RAM]==w.SHOP,"Six-part save migration")
 	for key in ["items","eta","spots"]:
 		legacy[key].resize(4)
 	legacy.erase("choices")
@@ -231,6 +355,11 @@ func start():
 	await snap("front-done")
 	w.inside.test_or_shop()
 	w.start_test(240)
+	check(not w.testing and "памяти" in w.report.text,"RAM absent")
+	w.desk()
+	await memory_build()
+	w.open_part(3)
+	w.start_test(240)
 	w.run_load(2.4)
 	check(w.last_fault.is_empty(),"Office load should work on 300W")
 	check("горит" in w.power_led.text and "горит" in w.disk_led.text,"Front panel indicators")
@@ -246,7 +375,7 @@ func start():
 	await snap("vintik")
 	w.close_chat()
 	w.refund()
-	check(w.placed[3]==w.SHOP and w.balance()==w.BUDGET-55-480-560,"Refund")
+	check(w.placed[3]==w.SHOP and w.balance()==w.BUDGET-55-480-560-75-59,"Refund")
 	w.show_product(3,1)
 	w.buy(3,1)
 	w.arrival[3]=0
@@ -317,9 +446,9 @@ func start():
 	await snap("saves")
 	w.confirm_slot("load",1)
 	w.apply_slot("load",1)
-	check(w.choices[4]==0 and w.choices[5]==1 and w.mounted[5] and w.watts==650 and w.progress==13 and w.inside.connected[4],"Load first build")
+	check(w.choices[4]==0 and w.choices[5]==1 and w.mounted[5] and w.watts==650 and w.progress==13 and w.inside.connected[4] and w.modules.stage==w.modules.REPLACED and not w.modules.film and w.modules.slots.count(w.modules.SEATED)==2,"Load first build")
 	w.apply_slot("load",2)
-	check(w.choices[4]==1 and w.choices[5]==0 and w.mounted[5] and w.placed[3]==w.SHOP,"Load second build")
+	check(w.choices[4]==1 and w.choices[5]==0 and w.mounted[5] and w.placed[3]==w.SHOP and w.modules.stage==0 and not w.mounted[w.RAM],"Load second build")
 	w.confirm_slot("save",1)
 	w.saves()
 	check(w.read_save(1).progress==13,"Cancel overwrite")

@@ -28,7 +28,21 @@ const PARTS = [
 	[{"name":"MSI RTX 5060 8G VENTUS 2X OC", "short":"RTX 5060", "price":310, "length":197, "ram":8, "bus":128, "draw":145, "plug":8, "psu":550,
 	"source":"https://us.msi.com/Graphics-Card/GeForce-RTX-5060-8G-VENTUS-2X-OC/Specification"},
 	{"name":"MSI RTX 5070 12G GAMING TRIO OC", "short":"RTX 5070", "price":560, "length":338, "ram":12, "bus":192, "draw":250, "plug":16, "psu":650,
-	"source":"https://www.msi.com/Graphics-Card/GeForce-RTX-5070-12G-GAMING-TRIO-OC/Specification"}]
+	"source":"https://www.msi.com/Graphics-Card/GeForce-RTX-5070-12G-GAMING-TRIO-OC/Specification"}],
+	[{"name":"Kingston FURY Beast DDR5 · 32 ГБ","price":75,
+	"source":"https://www.kingston.com/dataSheets/KF556C40BBK2-32.pdf","specs":[
+		["Объём","2 × 16 ГБ","Память хранит данные работающих программ. После выключения они исчезают. Для файлов нужен накопитель."],
+		["Тип","DDR5 · DIMM","Вырез между контактами должен совпасть с выступом в слоте. Если он смещён, разверни планку."],
+		["Скорость","4800 / 5600 МТ/с","Базовый режим комплекта даёт 4800 МТ/с. Для 5600 нужен профиль XMP и поддержка всей системы."],
+		["Размещение","DIMMA2 + DIMMB2","Для двух планок MSI рекомендует второй и четвёртый слоты от процессора. У каждого канала будет своя планка."]
+	]}],
+	[{"name":"Kingston NV3 · 1 ТБ","price":59,
+	"source":"https://www.kingston.com/datasheets/SNV3S_en.pdf","specs":[
+		["Объём","1 ТБ","Здесь будут храниться система, игры и файлы. Они остаются на месте после выключения ПК."],
+		["Размер","M.2 2280","Первые две цифры означают ширину 22 мм, остальные дают длину 80 мм. На этой плате есть защёлка под такой размер."],
+		["Интерфейс","PCIe 4.0 ×4 · NVMe","Данные идут по четырём линиям PCIe. Питание тоже поступает через слот, отдельный кабель не нужен."],
+		["Чтение / запись","до 6000 / 4000 МБ/с","Это пиковые скорости при последовательной передаче данных. При перегреве контроллер может снизить скорость."]
+	]}]
 ]
 
 static func entry(i,variant):

@@ -531,7 +531,7 @@ func matched(i):
 			return true
 	return false
 
-func add_dot(point):
+func add_dot(point,diameter=.8):
 	skip_confirm = false
 	action.text = "Перейти к кулеру"
 	if dots.size()>=24:
@@ -545,8 +545,8 @@ func add_dot(point):
 	obj.material_override = material
 	add_child(obj)
 	obj.position = DROP+Vector3(point.x,0,point.y)
-	obj.scale = Vector3(.8,.45,.8)
-	dots.append({"obj":obj,"pos":point,"diameter":.8})
+	obj.scale = Vector3(1,.54,1)*diameter
+	dots.append({"obj":obj,"pos":point,"diameter":diameter})
 	holding = dots.size()-1
 	elapsed = 0
 	update_feedback()

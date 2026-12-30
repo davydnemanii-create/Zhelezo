@@ -55,13 +55,12 @@ for i in range(5):
     box(x,57,0,10,9.6,7,carbon,.38)
     text('R22',x,57,7.02,3,tin)
     cap(x,47)
-for x,y,w,d,h in [(-82,18,28,108,23),(-17,70,82,13,15),(65,-108,43,40,9),(-16,-70,94,20,6)]:
+for x,y,w,d,h in [(-82,18,28,108,23),(-17,70,82,13,15),(65,-108,43,40,9)]:
     box(x,y,0,w,d,h-3,carbon,.7)
     for i in range(int(d/3)):
         box(x,y-d/2+1.6+3*i,h-3,w,2.3,3,carbon,.27)
     box(x,y,h,w*.84,d*.68,.65,black,.2)
 text('PRO SERIES',-82,18,23.7,7,silk,pi/2)
-text('M.2   SHIELD',-16,-70,6.72,4)
 text('B650',65,-108,9.72,6)
 text('PRO B650M-A WIFI',-26,-54,.15,5)
 text('DDR5   BOOST',95,8,.16,3.6,silk,pi/2)
@@ -81,8 +80,6 @@ for i in range(4):
             box(x+s*1.15,y,10.21,.44,.39,.16,brass)
             cyl(x+s*1.65,y,-2,.32,.42,tin,0,8)
     box(x,1,10.22,3,2,1.1,black)
-    for s in (-1,1):
-        box(x,-4+s*69,7,6.7,6,7,carbon,.6)
     text('DIMM_'+['A1','A2','B1','B2'][i],x,74,.14,1.95)
 for y,w in [(-91,89),(-111,25),(-130,89)]:
     box(-82+w/2,y,0,w,8,10,tin if y==-91 else black,.4)

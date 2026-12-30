@@ -4,7 +4,13 @@ static func ask(query,context):
 	var q = query.to_lower()
 	var reply = context.advice
 	var target = ""
-	if "паст" in q or "капл" in q:
+	if "ssd" in q or "ссд" in q or "m.2" in q or "накопител" in q:
+		reply = "Открой SSD M.2 в корпусе. Сними радиатор и плёнку с термопрокладки. Вставь накопитель под 30°, опусти его и поверни защёлку. Верни радиатор."
+		target = "ssd"
+	elif "озу" in q or "памят" in q or "ram" in q or "ddr" in q:
+		reply = "Для пары планок на этой плате выбирай A2 и B2. Открой защёлки, совмести вырез с выступом и нажми до щелчка. Если вырез смещён, разверни планку клавишей R."
+		target = "ram"
+	elif "паст" in q or "капл" in q:
 		reply = "Для этого Noctua на AM5 нанеси четыре капли около 2 мм по углам и одну 3–4 мм в центре. Зажми левую кнопку над меткой и следи за диаметром. Если переборщил, очисти крышку."
 		target = "cooler"
 	elif "треуг" in q or "повер" in q or "сокет" in q:

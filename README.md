@@ -12,6 +12,19 @@ F11 переключает полноэкранный и оконный режи
 
 Модели для урока сделаны в Blender с упрощениями и открытым боком. Размеры сверены по спецификациям [MasterBox Q300L](https://www.coolermaster.com/en-us/products/masterbox-q300l.html), [MACUBE 110 WH](https://global.deepcool.com/products/Cases/fulltowercases/2020/4669.shtml), [MSI RTX 5060 Ventus](https://us.msi.com/Graphics-Card/GeForce-RTX-5060-8G-VENTUS-2X-OC/Specification) и [MSI RTX 5070 Gaming Trio](https://www.msi.com/Graphics-Card/GeForce-RTX-5070-12G-GAMING-TRIO-OC/Specification). Видеокарту можно вернуть в магазине. Механика проверяет длину и наличие платы. После установки платы и БП откройте осмотр корпуса. Перетащите кабель на разъём или нажмите на кабель и затем на метку. Щелчок по подключённому кабелю снимает его. Питание видеокарты зависит от модели. В «Кнопки JFP1» подключите кнопку питания, перезагрузку и светодиоды. Левый контакт индикатора отмечен плюсом. Клавиша R разворачивает выбранный штекер LED. Схемы взяты из [руководства MSI](https://download.msi.com/archive/mnu_exe/mb/PROB650M-AWIFI.pdf#page=36) и [памятки Corsair](https://www.corsair.com/us/en/explorer/diy-builder/power-supply-units/which-psu-cables-go-where/).
 
+## Память и накопитель
+
+После установки платы выберите «Память» или «SSD M.2» внизу осмотра корпуса. Также можно перетащить распакованную деталь в корпус. Камера показывает плату в разрезе, временно скрывая кулер, кабели и видеокарту. Наведите курсор на разъём или крепление для пояснения.
+
+- **DDR5**. Щёлкните по защёлке, чтобы открыть оба конца слота. Клавиша R разворачивает планку. Перетащите её на слот или щёлкните в его центре. Зажмите левую кнопку на планке до щелчка. Вторая ставится так же. Сравните работу пары в A1 и A2 с парой в A2 и B2. Кнопка «Вынуть планки» возвращает обе планки в комплект.
+- **M.2**. Ослабьте два винта, поднимите радиатор за середину. Нажмите на бирюзовый язычок плёнки. Перетащите накопитель к разъёму, опустите свободный край и поверните защёлку. Верните радиатор и затяните оба винта. Если забыли плёнку, можно снова открыть радиатор над установленным SSD.
+
+Стенд проверяет посадку памяти и сообщает режим каналов. SSD необязателен для включения. Перегрев SSD под плёнкой и ограничение скорости показаны как учебное предупреждение. Реальные температуры и пропускная способность не рассчитываются. Состояние креплений и промежуточные этапы входят в автосохранение и отдельные ячейки. Поддерживаются прежние сборки из шести позиций и раннее автосохранение из четырёх. Стартовый бюджет увеличен до $1450 для всех сборок.
+
+Порядок установки и характеристики сверены по [руководству MSI, стр. 28–31](https://download.msi.com/archive/mnu_exe/mb/PROB650M-AWIFI.pdf#page=30), [Kingston FURY Beast KF556C40BBK2-32](https://www.kingston.com/dataSheets/KF556C40BBK2-32.pdf) и [Kingston NV3 SNV3S/1000G](https://www.kingston.com/datasheets/SNV3S_en.pdf).
+
+## Проверка сборки
+
 Кабели прокладываются автоматически до отверстий в корпусе. Стенд требует основной ATX, CPU_PWR1, POWER SW и питание установленной видеокарты. Дополнительный CPU_PWR2 в этой симуляции не блокирует старт. Индикаторы не мешают запуску. Активность диска имитируется. При замене БП его кабели снимаются. В старых сохранениях подключите кабели один раз.
 
 Для проверки собранного узла нажмите на установленный блок питания. Стенд имитирует остальной компьютер. Цены, нагрузки 240 Вт в офисном режиме и 395 или 500 Вт в игровом, граница отключения и сценарии перегрева условные. Сравните оба режима с БП на 300 Вт, затем верните его и попробуйте 650 Вт. Принцип защиты от перегрузки описан у [Seasonic](https://knowledge.seasonic.com/article/70-safety-features-of-seasonic-power-supplies). См. также [рекомендации AMD по охлаждению](https://www.amd.com/en/resources/support-articles/faqs/cpu-7.html).
@@ -31,6 +44,7 @@ blender --background --factory-startup --python-exit-code 1 --python tools/kit.p
 blender --background --factory-startup --python-exit-code 1 --python tools/room.py
 blender --background --factory-startup --python-exit-code 1 --python tools/hardware.py
 blender --background --factory-startup --python-exit-code 1 --python tools/power.py
+blender --background --factory-startup --python-exit-code 1 --python tools/memory.py
 godot --headless --import
 godot --headless --script res://tests/lesson.gd
 godot --headless --script res://tests/workshop.gd -- --test-workshop

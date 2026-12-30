@@ -164,7 +164,10 @@ func open_view(detail=false):
 	message.add_theme_constant_override("line_spacing",0)
 	w.panel(848,529,401,1,Color("405565"))
 	w.panel(0,665,818,55,Color("11212af5"))
-	w.txt(30,681,773,36,"ПКМ   Осмотреть     Колесо   Масштаб     F   Вернуть ракурс",16,w.PALE)
+	w.txt(20,681,474,36,"ПКМ   Осмотр     Колесо   Масштаб     F   Сброс",16,w.PALE)
+	if w.mounted[0]:
+		w.btn(482,670,154,"Память",w.modules.open.bind(w.RAM))
+		w.btn(646,670,154,"SSD M.2",w.modules.open.bind(w.SSD))
 	if (front or w.mounted[3]) and w.mounted[0]:
 		for i in page():
 			if i==4 and not available(4):
@@ -393,6 +396,8 @@ func handle(e):
 	if e.button_index!=MOUSE_BUTTON_LEFT or not w.mounted[0] or (not front and not w.mounted[3]):
 		return
 	if e.pressed:
+		if point.x<818 and point.y>=665:
+			return
 		for child in board.get_children():
 			if child.has_meta("cable") and child.get_rect().has_point(point):
 				source = child.get_meta("cable")

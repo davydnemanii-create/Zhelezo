@@ -94,10 +94,10 @@ box(287,268,0,752,258,11,carbon,5)
 box(287,268,10,740,246,4,black,1)
 for x in (-84,658):
     box(x,268,10,7,254,28,carbon,2)
-for i in range(4):
-    box(66+i*147,268,14,2,240,1,carbon)
-for i, name in enumerate(['PSU','MB','CPU','FAN','GPU']):
-    text(name,-7+i*147,161,14.2,15,tin)
+for i in range(6):
+    box(23+i*105.6,268,14,2,240,1,carbon)
+for i, name in enumerate(['PSU','MB','CPU','FAN','GPU','RAM','SSD']):
+    text(name,-30+i*105.6,161,14.2,15,tin)
 for i in range(9):
     x = -118+i*97
     box(x,472,0,96,118,86,carbon,3)
