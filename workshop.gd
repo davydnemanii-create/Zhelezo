@@ -20,6 +20,7 @@ const FREE_LEFT = -130.
 const TOOLBAR_Y = 636
 var choices := [0,0,0,0,0,0,0,0]
 var viewing := 0
+var cooling = preload("res://cooling.gd").new(self)
 var models = preload("res://catalog_view.gd").new(self)
 var mounted := [false,false,false,false,false,false,false,false]
 var enclosure := Node3D.new()
@@ -38,9 +39,9 @@ var test_clock := 0.0
 var test_fault := ""
 const CONTENTS = [["PCB","Socket","Frame","Cover","Lever","Bars"],["CPU"],["Tower","West","East","Shield","Fan","Cable"]]
 const MAT = Rect2(-552,-118,1104,538)
-const SHELL = Color("182129")
-const GOLD = Color("ffc16a")
-const PALE = Color("c1ccd2")
+const SHELL = Color("111414")
+const GOLD = Color("19d398")
+const PALE = Color("c1ccc7")
 enum { SHOP, SHIPPING, TRAY, BOX, OPEN, LOOSE }
 const STATE = ["В магазине","В пути","В лотке","В коробке","В упаковке","На столе"]
 
@@ -115,6 +116,7 @@ func _ready():
 	restore()
 	bench.changed.connect(sync_bench)
 	bench.leave.connect(back)
+	bench.liquid_mount.connect(cooling.open)
 	bench.ask.connect(chat)
 	desk()
 
@@ -136,7 +138,16 @@ func setup_room():
 		lamp.light_angular_distance = 3
 		lamp.light_energy = 1.5 if dir.x<0 else .53
 		lamp.light_color = Color("ffe8c6") if dir.x<0 else Color("cceaff")
-	for obj in [set3d.Desk,set3d.Eyes]:
+	set3d.Studio.hide()
+	letter(set3d.Studio,"BIOSed",Vector3(.17,.92,-1.315),285,Color.WHITE)
+	var emblem = Sprite3D.new()
+	emblem.texture = preload("res://logo.png")
+	emblem.region_enabled = true
+	emblem.region_rect = Rect2(208,208,608,608)
+	emblem.pixel_size = .00057
+	emblem.position = Vector3(-.59,.92,-1.312)
+	set3d.Studio.add_child(emblem)
+	for obj in [set3d.Desk,set3d.Eyes,set3d.Studio]:
 		for i in obj.mesh.get_surface_count():
 			var base = obj.mesh.surface_get_material(i)
 			if base.resource_name=="Oiled oak":
@@ -146,7 +157,7 @@ func setup_room():
 			elif base.resource_name=="LED":
 				var mat = base.duplicate()
 				mat.emission_enabled = true
-				mat.emission = Color("4affcb")
+				mat.emission = Color("4ae7af")
 				obj.set_surface_override_material(i,mat)
 	furniture.add_child(terminal)
 	terminal.setup(self)
@@ -189,6 +200,13 @@ func setup_room():
 				var option = Node3D.new()
 				item.add_child(option)
 				var keys = ["Chassis%d"%v,"Rails%d"%v,"Exhaust%d"%v,"Base%d"%v] if i==CASE else ["Card%d"%v]
+				if i==CASE:
+					keys.append("RearRotor%d"%v)
+					for j in [2,0,3,0][v]:
+						keys.append("IntakeRotor%d_%d"%[v,j])
+				else:
+					for j in int(Catalog.entry(GPU,v).fans):
+						keys.append("GpuRotor%d_%d"%[v,j])
 				for key in keys:
 					var piece = kit.get_node(key).duplicate()
 					option.add_child(piece)
@@ -198,8 +216,10 @@ func setup_room():
 		if i in [RAM,SSD]:
 			modules.make_product(i,item)
 		item.scale = Vector3.ONE*1000
+		if i==2:
+			cooling.attach(item)
 		objects.append(item)
-		var model = item.duplicate()
+		var model = item.duplicate(0)
 		room.add_child(model)
 		model.hide()
 		stock.append(model)
@@ -229,7 +249,10 @@ func marking(part,value,point,mm,color):
 	label.modulate = color
 
 func cpu_stamp(part,spec):
-	marking(part,spec.short.get_slice(" ",2),Vector3(.001,.0076,.006),2.45,Color("313336"))
+	var chip = bench.intel_mesh if spec.has("socket") else bench.amd_mesh
+	if part.mesh!=chip:
+		part.mesh = chip
+	marking(part,spec.short.get_slice(" ",1 if spec.has("socket") else 2),Vector3(.001,.0076,.006),2.45,Color("313336"))
 
 func supply_style(part,spec):
 	part.scale.z = spec.depth/140.
@@ -239,7 +262,7 @@ func socket_offset(v):
 	return [Vector3(63.5,0,78.5),Vector3(70,0,103.5)][int(Catalog.entry(CASE,v).layout)]
 
 func installed(i):
-	return mounted[i] or (i==1 and progress>=3) or (i==2 and progress in [10,11,12,13])
+	return mounted[i] or (i==1 and progress>=3) or (i==2 and (progress in [10,11,12,13] or cooling.state.site>0))
 
 func entry(i):
 	return Catalog.entry(i,choices[i])
@@ -253,8 +276,17 @@ func product_name(i):
 func radeon_card():
 	return mounted[GPU] and entry(GPU).get("radeon",false)
 
+func intel():
+	return entry(0).has("socket")
+
+func gpu_limit():
+	return entry(CASE).limit-(53 if cooling.state.site==1 else 0)
+
 func fits(v):
-	return Catalog.entry(GPU,v).length<=entry(CASE).limit
+	return Catalog.entry(GPU,v).length<=gpu_limit()
+
+func board_style(board,spec):
+	marking(board,spec.short,Vector3(-.026,.0002,.054),3.8,Color("dadddf"))
 
 func balance():
 	var amount = int(projects.assignment().budget)
@@ -302,6 +334,7 @@ func save_game(slot=0):
 	data.saved = Time.get_datetime_string_from_system(false,true).left(16)
 	data.balance = balance()
 	data.modules = modules.snapshot()
+	data.cooling = cooling.state
 	data.rear = rear.snapshot()
 	data.project = projects.snapshot()
 	data.power = inside.connected
@@ -362,6 +395,8 @@ func read_save(slot):
 		for n in count:
 			if typeof(data.choices[n]) not in [TYPE_INT,TYPE_FLOAT] or data.choices[n]<0 or data.choices[n]>=Catalog.count(n) or data.choices[n]!=int(data.choices[n]) or not data.mounted[n] is bool:
 				return {}
+		if not cooling.valid(data):
+			return {}
 	return data
 
 func restore(slot=0):
@@ -377,6 +412,7 @@ func restore(slot=0):
 	watts = 650 if data.get("watts")==650 else 300
 	choices[3] = int(watts==650)
 	if count>=6:
+		cooling.reset(data.get("cooling",cooling.EMPTY))
 		for i in count:
 			choices[i] = int(data.choices[i])
 		watts = int(entry(3).watts)
@@ -432,7 +468,70 @@ func toggle_fullscreen():
 	var window = get_window()
 	window.mode = Window.MODE_WINDOWED if window.mode in [Window.MODE_FULLSCREEN,Window.MODE_EXCLUSIVE_FULLSCREEN] else Window.MODE_FULLSCREEN
 
+var studio_flight: Tween
+
+func brand(x,y):
+	var mark = TextureRect.new()
+	var atlas = AtlasTexture.new()
+	atlas.atlas = preload("res://logo.png")
+	atlas.region = Rect2(208,208,608,608)
+	mark.texture = atlas
+	mark.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	mark.position = Vector2(x,y)
+	mark.size = Vector2(38,38)
+	mark.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	layer.add_child(mark)
+	txt(x+49,y+1,122,39,"BIOSed",24,Color.WHITE,true)
+
+func studio_pose(amount):
+	var aim = Vector3(0,0,45).lerp(Vector3(0,292,-190),amount)
+	var offset = Vector3(0,1260,1000).lerp(Vector3(0,2270,5330),amount)
+	camera.size = lerpf(DESK_VIEW,3110.,amount)
+	camera.position = aim+offset
+	camera.look_at(aim)
+
+func studio():
+	if dragging>=0:
+		return
+	mode = "studio"
+	set3d.Studio.show()
+	camera.far = 10000
+	new_layer()
+	panel(0,0,1280,65,SHELL)
+	brand(24,14)
+	txt(207,20,370,40,"Мастерская",19,PALE,true)
+	btn(1097,12,155,"К столу",desk)
+	btn(110,307,210,"Сборки и заказы",station.bind(0))
+	btn(967,307,222,"Забрать посылку",station.bind(1))
+	btn(419,311,157,"Магазин",station.bind(2))
+	btn(709,311,155,"За стол",desk,true)
+	btn(510,620,260,"Открыть корпус" if mounted[CASE] else "Выбрать корпус",station.bind(3))
+	if options.reduced:
+		studio_pose(1.)
+	else:
+		studio_flight = create_tween().set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
+		studio_flight.tween_method(studio_pose,0.,1.,.69)
+
+func station(index):
+	desk()
+	match index:
+		0: projects.show_list()
+		1: collect()
+		2: approach_monitor()
+		3:
+			if mounted[CASE]:
+				inside.open_view()
+			else:
+				show_product(CASE)
+
 func desk():
+	if studio_flight:
+		studio_flight.kill()
+	if mode in ["studio","cooling","test"]:
+		blend_view()
+	camera.far = 4000
+	set3d.Studio.hide()
+	cooling.wires.show()
 	if mode in ["rear","boot"]:
 		rear.leave()
 		blend_view()
@@ -465,14 +564,17 @@ func desk():
 		item.hide()
 	arrange()
 	new_layer()
-	panel(0,TOOLBAR_Y,1280,84,Color("101b24"))
-	panel(0,TOOLBAR_Y,1280,2,Color("3c5057"))
+	panel(0,TOOLBAR_Y,1280,84,Color("101212"))
+	panel(0,TOOLBAR_Y,1280,2,Color("343c39"))
 	txt(24,650,110,22,"БАЛАНС",13,PALE,true)
 	txt(23,671,110,38,"$%d" % balance(),23,GOLD,true)
 	btn(135,657,146,"Магазин",approach_monitor,true).icon = preload("res://icons/shop.svg")
 	btn(293,657,156,"Посылки  %d" % placed.count(TRAY),collect).icon = preload("res://icons/parcel.svg")
-	panel(468,655,1,46,Color("354854"))
-	btn(563,0,248,"Сборки и заказы",projects.show_list)
+	panel(468,655,1,46,Color("343c39"))
+	panel(560,0,720,56,SHELL)
+	brand(580,9)
+	btn(855,7,151,"Комната",studio)
+	btn(1017,7,247,"Сборки и заказы",projects.show_list)
 	var ask = btn(488,657,124,"Винтик",chat)
 	ask.disabled = projects.exam()
 	ask.icon = preload("res://icons/bot.svg")
@@ -501,7 +603,7 @@ func desk():
 	caption.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	caption.autowrap_mode = TextServer.AUTOWRAP_OFF
 	var tip = StyleBoxFlat.new()
-	tip.bg_color = Color("112330f5")
+	tip.bg_color = Color("121414fa")
 	tip.set_corner_radius_all(9)
 	tip.set_border_width_all(1)
 	tip.border_color = Color("547578")
@@ -511,7 +613,7 @@ func desk():
 	beacon = txt(0,0,290,34,"",16,GOLD,true)
 	beacon.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	beacon.add_theme_constant_override("outline_size",7)
-	beacon.add_theme_color_override("font_outline_color",Color("121b21"))
+	beacon.add_theme_color_override("font_outline_color",Color("101212"))
 	beacon.hide()
 	refresh_message()
 
@@ -546,7 +648,7 @@ func mount_point(i):
 
 func simulated_load():
 	# Teaching load, not a wattmeter reading. Same model in the OS and on the test stand.
-	return 145+int(entry(1).tdp)+(int(entry(GPU).draw) if mounted[GPU] else 0)
+	return 145+int(entry(1).get("turbo",entry(1).tdp))+(int(entry(GPU).draw) if mounted[GPU] else 0)
 
 func cooler_style(tower,fan,spec):
 	if tower.get_meta("style","")==spec.short:
@@ -555,13 +657,13 @@ func cooler_style(tower,fan,spec):
 	tower.scale = Vector3(1,spec.height/158.,spec.fan/120.)
 	fan.scale = Vector3(1,spec.fan/120.,spec.fan/120.)
 	var dark = spec.short.ends_with("black")
-	for part in [tower,fan]:
+	for part in [tower,fan,fan.get_node("AirRotor") ]:
 		for idx in part.mesh.get_surface_count():
 			var mat = part.mesh.surface_get_material(idx)
 			if not part.has_meta("original_%d"%idx):
 				part.set_meta("original_%d"%idx,[part.get_surface_override_material(idx)])
 			var custom = part.get_meta("original_%d"%idx)[0]
-			if dark or (part==fan and spec.short.ends_with("redux")):
+			if dark or (part!=tower and spec.short.ends_with("redux")):
 				custom = mat.duplicate()
 				custom.albedo_color = Color("454952" if dark else "93979d") if mat.resource_name!="Fan impeller" else Color("383c42")
 			part.set_surface_override_material(idx,custom)
@@ -571,8 +673,18 @@ func arrange():
 	bench.lesson.parts[0] = product_name(0)
 	bench.lesson.parts[1] = product_name(1)
 	bench.lesson.parts[2] = product_name(2)
-	cooler_style(bench.parts.Tower,bench.parts.Fan,entry(2))
-	cooler_style(objects[2].get_node("Tower"),objects[2].get_node("Fan"),entry(2))
+	bench.socket = Catalog.socket(entry(0))
+	bench.cpu_socket = Catalog.socket(entry(1))
+	bench.bracket_ok = not intel() or not entry(2).get("amd_only",false)
+	bench.liquid = cooling.liquid()
+	for part in [bench.parts.Socket,objects[0].get_node("Socket")]:
+		part.scale = Vector3(.95,1,1.12) if intel() else Vector3.ONE
+	for board in [bench.parts.PCB,objects[0].get_node("PCB")]:
+		board_style(board,entry(0))
+	if not cooling.liquid():
+		cooler_style(bench.parts.Tower,bench.parts.Fan,entry(2))
+	cooling.display(objects[2],entry(2))
+	cooling.sync()
 	supply_style(objects[3].get_child(0),entry(3))
 	cpu_stamp(bench.parts.CPU,entry(1))
 	cpu_stamp(objects[1].get_child(0),entry(1))
@@ -616,7 +728,13 @@ func arrange():
 				item.position.z -= 14
 		if i==1 and not installed(i):
 			item.position.y -= 3
-		if i==2:
+		if i==2 and cooling.liquid():
+			if cooling.state.site:
+				item.position = mount_point(0)
+				item.scale = Vector3.ONE*1000*SCALE
+			else:
+				item.scale *= .46
+		elif i==2:
 			if not installed(i):
 				item.position.y -= 4
 			item.get_node("Fan").visible = prep==0 or progress in [12,13]
@@ -680,6 +798,15 @@ func open_part(i):
 	if i==3:
 		diagnostics()
 		return
+	if i in [0,2] and cooling.liquid() and progress in [9,13]:
+		cooling.open()
+		return
+	if i==2 and cooling.liquid() and progress!=6:
+		say("Сначала установи процессор. После нанесения пасты откроется монтаж СЖО.")
+		return
+	if i==2 and mounted[0] and not bench.bracket_ok:
+		say("Это крепление не подходит для LGA1700. Верни кулер в магазине.")
+		return
 	if not mounted[0] and (i!=2 or prep==2):
 		say("Сначала установи материнскую плату в корпус.")
 		return
@@ -693,7 +820,7 @@ func open_part(i):
 	inside.leave()
 	working = true
 	mode = "bench"
-	cooler_only = i==2 and prep<2
+	cooler_only = i==2 and prep<2 and not cooling.liquid()
 	bench.prepared = prep
 	bench.hints = speak
 	for j in 3:
@@ -737,9 +864,9 @@ func panel(x,y,w,h,color):
 		dialog.size = Vector2(w,h)
 		var frame = StyleBoxFlat.new()
 		frame.bg_color = SHELL
-		frame.border_color = Color("405565")
+		frame.border_color = Color("414b47")
 		frame.set_border_width_all(1)
-		frame.set_corner_radius_all(18)
+		frame.set_corner_radius_all(12)
 		frame.shadow_color = Color(0,0,0,.4)
 		frame.shadow_size = 14
 		frame.shadow_offset = Vector2(0,6)
@@ -771,7 +898,8 @@ func saves(note=""):
 	new_layer()
 	panel(0,0,1280,720,Color(0,0,0,.61))
 	panel(185,56,910,608,SHELL)
-	txt(224,86,420,46,"Сохранения",30,Color.WHITE,true)
+	brand(550,86)
+	txt(224,86,315,46,"Сохранения",30,Color.WHITE,true)
 	btn(752,84,167,"Новая сборка",confirm_slot.bind("new",0))
 	btn(935,84,122,"К столу",desk)
 	txt(226,145,832,40,"Текущая сборка сохраняется автоматически. Здесь можно оставить отдельные копии.",17,PALE)
@@ -779,7 +907,7 @@ func saves(note=""):
 		var data = read_save(slot)
 		var exists = FileAccess.file_exists(slot_path(slot))
 		var y = 199+(slot-1)*98
-		panel(224,y,832,84,Color("233039"))
+		panel(224,y,832,84,Color("212624"))
 		txt(244,y+24,62,40,"%02d" % slot,24,GOLD,true)
 		var title = "Файл повреждён" if exists else "Свободная ячейка"
 		if not data.is_empty():
@@ -826,6 +954,7 @@ func apply_slot(action,slot):
 		say("Загружена сборка из ячейки %d." % slot)
 
 func clear_work():
+	cooling.reset()
 	working = false
 	inside.restore([])
 	speak = true
@@ -908,6 +1037,7 @@ func show_product(i,v=-1):
 	camera.position = Vector3(0,1260,1000)
 	new_layer()
 	furniture.hide()
+	cooling.wires.hide()
 	inside.hide()
 	for obj in objects:
 		obj.hide()
@@ -923,8 +1053,16 @@ func show_product(i,v=-1):
 	spin = Vector2(preview.rotation.y,preview.rotation.x)
 	preview.rotation.y -= .18
 	var item = Catalog.entry(i,viewing)
+	if i==0:
+		board_style(preview.get_node("PCB"),item)
+		preview.get_node("Socket").scale = Vector3(.95,1,1.12) if item.has("socket") else Vector3.ONE
 	if i==2:
-		cooler_style(preview.get_node("Tower"),preview.get_node("Fan"),item)
+		cooling.display(preview,item,true)
+		if item.get("aio",false):
+			preview.position.y = -33
+			preview.rotation = Vector3(0,.22,0)
+			spin = Vector2(.22,0)
+			preview.scale = Vector3.ONE*1590
 	if i==3:
 		supply_style(preview.get_child(0),item)
 	if i==1:
@@ -945,7 +1083,8 @@ func show_product(i,v=-1):
 		btn(12+j*136,18,130,["Плата","Процессор","Кулер","Питание","Корпус","Видеокарта","Память","SSD M.2"][tab],show_product.bind(tab),tab==i)
 	btn(1106,18,146,"К столу",desk)
 	panel(640,78,640,642,SHELL)
-	txt(32,99,385,38,"Магазин    /    $%d" % balance(),22,Color.WHITE,true)
+	brand(27,94)
+	txt(203,99,158,38,"$%d" % balance(),22,Color.WHITE,true)
 	txt(32,137,586,32,"Цены в игре   ·   12.2026      /      Вращай модель мышью",16,PALE)
 	if Catalog.count(i)>1:
 		btn(366,90,245,"Все модели   ·   %d" % Catalog.count(i),models.listing,true)
@@ -964,9 +1103,9 @@ func show_product(i,v=-1):
 	txt(673,147,558,28,"Характеристики" if projects.exam() else "ВИНТИК    /    Зачем это нужно",16,GOLD,true)
 	var y = 182
 	for row in Catalog.notes(i,item):
-		panel(673,y,570,1,Color("394650"))
+		panel(673,y,570,1,Color("343c39"))
 		txt(673,y+7,232,27,row[0],17,Color.WHITE,true)
-		var val = txt(900,y+7,343,27,row[1],17,Color("88e6d2"),true)
+		var val = txt(900,y+7,343,27,row[1],17,Color("74eabb"),true)
 		val.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 		if not projects.exam():
 			panel(673,y+36,3,34,GOLD)
@@ -974,17 +1113,26 @@ func show_product(i,v=-1):
 		y += 81
 	if i==CASE:
 		var trim = ["Арктика   /   Бирюзовые кольца","Сакура   /   Белая эмаль и розовый свет","Спектр   /   Три вентилятора и градиент","Орех   /   Дерево и янтарный свет"][viewing]
-		txt(673,526,565,50,"Моддинг мастерской    ·    "+trim,16,Color("88e6d2"),true)
+		txt(673,526,565,50,"Моддинг мастерской    ·    "+trim,16,Color("74eabb"),true)
 	var notice = "Заказ доставят в мастерскую." if placed[i]==SHOP else "У тебя · "+product_name(i)+"   /   "+status(i)
 	if placed[i]==SHOP and not projects.exam():
+		if i==1 and placed[0]!=SHOP and Catalog.socket(item)!=Catalog.socket(entry(0)):
+			notice = "Сокет платы "+Catalog.socket(entry(0))+". Чип не подойдёт."
+		if i==0 and placed[1]!=SHOP and Catalog.socket(item)!=Catalog.socket(entry(1)):
+			notice = "У выбранного процессора другой сокет."
 		if i==2 and placed[CASE]!=SHOP:
-			notice = "Запас до крышки корпуса   /   %d мм" % (entry(CASE).height-item.height)
+			if item.get("aio",false):
+				notice = "СЖО 240 мм спереди уменьшит запас под карту на 53 мм." if entry(CASE).layout==0 else "СЖО 240 мм можно поставить сверху или спереди."
+			elif intel() and item.get("amd_only",false):
+				notice = "В комплекте нет крепления для LGA1700."
+			else:
+				notice = "Запас до крышки корпуса   /   %d мм" % (entry(CASE).height-item.height)
 		if i==3 and placed[GPU]!=SHOP:
 			notice = "Для %s MSI рекомендует от %d Вт." % [entry(GPU).short,entry(GPU).psu]
 		if i==SSD and item.gen>4:
 			notice = "Эта плата ограничит диск до PCIe 4.0 ×4."
 	if i==GPU and placed[i]==SHOP and placed[CASE]!=SHOP and not projects.exam():
-		notice = "В корпусе есть запас %d мм." % (entry(CASE).limit-item.length) if fits(viewing) else "Не войдёт! Карта длиннее на %d мм." % (item.length-entry(CASE).limit)
+		notice = "В корпусе есть запас %d мм." % (gpu_limit()-item.length) if fits(viewing) else "Не войдёт! Карта длиннее на %d мм." % (item.length-gpu_limit())
 	if i!=CASE and placed[CASE]==SHOP:
 		notice = "Сначала выбери корпус для сборки."
 		btn(673,640,570,"Выбрать корпус",show_product.bind(CASE),true)
@@ -1023,7 +1171,7 @@ func can_return(i):
 		return not mounted[CASE] and placed.count(SHOP)==TITLE.size()-1
 	if i==SSD and rear.bios.system.data.step>0:
 		return false
-	return not installed(i) and not (i==2 and (prep>0 or progress>=6))
+	return not installed(i) and not (i==2 and progress>6)
 
 func return_product(i):
 	if not can_return(i):
@@ -1035,6 +1183,13 @@ func return_product(i):
 		refund()
 		return
 	placed[i] = SHOP
+	if i==2:
+		prep = 0
+		bench.prepared = 0
+		bench.clear_paste()
+		var hub = cooling.state.hub
+		cooling.reset()
+		cooling.state.hub = hub if hub>=2 else -1
 	if i==RAM:
 		rear.bios.xmp = false
 	save_game()
@@ -1066,7 +1221,9 @@ func deliver():
 			arrived.append(i)
 	if not arrived.is_empty():
 		save_game()
-		if mode=="desk" and dragging==-1:
+		if mode=="studio":
+			arrange()
+		elif mode=="desk" and dragging==-1:
 			desk()
 			for i in arrived:
 				var parcel = pack[i]
@@ -1135,7 +1292,7 @@ func mount(i):
 		return
 	if i==GPU:
 		if not fits(choices[i]):
-			say("Карта %d мм, в корпус войдёт до %d мм. Верни карту в магазине." % [entry(i).length,entry(CASE).limit])
+			say("Карта %d мм, в корпус войдёт до %d мм. Верни карту в магазине." % [entry(i).length,gpu_limit()])
 			arrange()
 			return
 		if not mounted[0]:
@@ -1220,11 +1377,17 @@ func guidance():
 		return "В магазин за платой? Её можно поставить прямо в открытый корпус."
 	if not mounted[0]:
 		return "Перетащи плату в корпус или нажми на неё для установки."
+	if progress==2 and placed[1]==LOOSE and bench.socket!=bench.cpu_socket:
+		return "Сокеты не совпадают. Верни процессор и подбери чип под "+bench.socket+"."
 	if progress==2 and placed[1]!=LOOSE:
 		return "Сокет открыт. Закажи процессор на мониторе и принеси его к плате."
 	if progress==6 and placed[2]!=LOOSE:
 		return "Процессор на месте. Термопаста приедет вместе с кулером."
+	if progress==9 and cooling.liquid():
+		return "В корпусе открой охлаждение и установи СЖО."
 	if progress==13:
+		if cooling.liquid() and cooling.fault()!="":
+			return cooling.fault()
 		if modules.fault()!="":
 			return modules.fault()
 		if placed[SSD]==SHOP:
@@ -1285,14 +1448,14 @@ func show_drop(p):
 		var end = camera.unproject_position(Vector3(center.x+half.x,6,center.y+half.y))
 		area = Rect2(start,end-start)
 		caption.text = "Положить на коврик"
-	drop_style.border_color = Color("ff876c") if blocked else Color("82f4cd")
+	drop_style.border_color = Color("ff876c") if blocked else Color("74eabb")
 	drop_style.bg_color = Color(drop_style.border_color,.12)
 	drop_guide.position = area.position
 	drop_guide.size = area.size
 	drop_guide.show()
 
 func pick(p):
-	if p.y>=TOOLBAR_Y or Rect2(563,0,248,42).has_point(p):
+	if p.y>=TOOLBAR_Y or Rect2(560,0,720,56).has_point(p):
 		return -1
 	for i in [CASE,RAM,SSD,3,2,1,GPU,0]:
 		if installed(i) or placed[i]<TRAY:
@@ -1333,6 +1496,7 @@ func pick(p):
 
 func _process(dt):
 	tick += dt
+	cooling.animate(dt)
 	if mode=="shop":
 		preview.rotation.y = lerp_angle(preview.rotation.y,spin.x,1.-exp(-14*dt))
 		preview.rotation.x = lerp_angle(preview.rotation.x,spin.y,1.-exp(-14*dt))
@@ -1381,11 +1545,14 @@ func _input(e):
 			close_chat()
 		elif mode=="confirm":
 			saves()
-		elif mode in ["shop","saves","test","inspect","monitor","modules","projects"] or (mode=="bench" and bench.drag==""):
+		elif mode in ["shop","saves","test","inspect","monitor","modules","projects","cooling","studio"] or (mode=="bench" and bench.drag==""):
 			back()
 		elif dragging>=0:
 			dragging = -1
 			arrange()
+		return
+	if mode=="cooling":
+		cooling.handle(e)
 		return
 	if mode=="inspect":
 		inside.handle(e)
@@ -1476,10 +1643,12 @@ func _input(e):
 
 func diagnostics():
 	mode = "test"
+	test_clock = 0.
+	cooling.yaw = .72
+	cooling.aim(true)
 	last_fault = ""
 	testing = false
 	new_layer()
-	panel(0,0,1280,720,Color(0,0,0,.52))
 	panel(274,84,732,548,SHELL)
 	txt(310,114,325,42,"Нагрузочный стенд",28,Color.WHITE,true)
 	btn(645,113,177,"Проверить кабели",inside.open_view)
@@ -1488,7 +1657,7 @@ func diagnostics():
 	btn(310,254,312,"Офис   /   240 Вт",start_test.bind(240))
 	var game_load = simulated_load()
 	btn(656,254,312,"Игра   /   %d Вт"%game_load,start_test.bind(game_load),true)
-	panel(310,325,658,12,Color("37444c"))
+	panel(310,325,658,12,Color("343c39"))
 	bar = ColorRect.new()
 	layer.add_child(bar)
 	bar.position = Vector2(310,325)
@@ -1498,6 +1667,15 @@ func diagnostics():
 	disk_led = txt(636,498,325,37,"HDD LED   /   погашен",16,PALE,true)
 	btn(310,553,314,"Вернуть БП за $%d" % price(3),refund)
 	btn(656,553,312,"Спросить Винтика",chat)
+	for control in layer.get_children():
+		control.position.x += 242
+	if mounted[0]:
+		btn(27,649,209,"Охлаждение",func():
+			if not testing:
+				cooling.open())
+		btn(246,649,184,"Сменить ракурс",func():
+			cooling.yaw += 1.52
+			cooling.aim(true))
 	pulse = ColorRect.new()
 	layer.add_child(pulse)
 	pulse.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -1517,6 +1695,8 @@ func fault(demand=load_w):
 		return "Перегрев. Радиатор плохо прижат. Стенд отключился. На плате поочерёдно затяни оба винта."
 	if progress<13:
 		return "Перегрев. Вентилятор не работает. Стенд отключился. Закрепи вентилятор и подключи его к CPU_FAN1."
+	if cooling.liquid() and cooling.fault()!="":
+		return cooling.fault()
 	var coverage = 0.0
 	for d in bench.dots:
 		if d.pos.length()<5:
@@ -1530,7 +1710,7 @@ func show_lights(running):
 		var led = [power_led,disk_led][k]
 		var lit = running and (k==0 or modules.stage>=modules.LOCKED) and inside.connected[6+k*2] and not inside.flipped[k]
 		led.text = ["POWER LED","HDD LED"][k]+"   /   "+("горит" if lit else "погашен")
-		led.add_theme_color_override("font_color",Color("8deccc") if lit else PALE)
+		led.add_theme_color_override("font_color",Color("74eabb") if lit else PALE)
 
 func start_test(load_value):
 	if testing:
@@ -1571,7 +1751,7 @@ func run_load(dt):
 			pulse.color = Color(.01,.015,.018,.18 if options.reduced else .97)
 			create_tween().tween_property(pulse,"color",Color.TRANSPARENT,.83)
 		else:
-			bar.color = GOLD if modules.film or modules.stage!=modules.REPLACED or false in modules.bolts else Color("6adebb")
+			bar.color = GOLD if modules.film or modules.stage!=modules.REPLACED or false in modules.bolts else Color("4ae7af")
 			report.text += "\n"+modules.summary()
 			if true in inside.flipped:
 				report.text += "\nПроверь полярность индикаторов на JFP1."
@@ -1639,11 +1819,11 @@ func submit(value):
 	var error = last_fault if previous_mode=="test" else (bench.feedback.text if working else "")
 	var fit = "Начни с корпуса. Сравни предел длины карты в его описании с длиной видеокарты."
 	if placed[CASE]!=SHOP:
-		fit = "В %s поместится карта длиной до %d мм." % [product_name(CASE),entry(CASE).limit]
+		fit = "В %s поместится карта длиной до %d мм." % [product_name(CASE),gpu_limit()]
 		if placed[GPU]!=SHOP:
 			fit += " У тебя %s, длина %d мм. " % [product_name(GPU),entry(GPU).length]
 			fit += "По длине подходит. Ставь в верхний слот PCIe на плате." if fits(choices[GPU]) else "Не войдёт. Верни её через раздел видеокарт."
-	var reply = Vintik.ask(value,{"catalog":catalog,"fit":fit,"advice":context_advice(),"error":error})
+	var reply = Vintik.ask(value,{"catalog":catalog,"fit":fit,"advice":context_advice(),"error":error,"liquid":cooling.liquid()})
 	answer.text = reply.text
 	answer.get_parent().scroll_vertical = 0
 	pointed = IDS.find(reply.target)

@@ -5,7 +5,7 @@ const GUIDE = "https://download.msi.com/archive/mnu_exe/mb/PROB650M-AWIFI.pdf"
 const NAMES = ["A1","A2","B1","B2"]
 enum { CLOSED, READY, LOOSE, SEATED }
 enum { COVERED, EXPOSED, ANGLED, FLAT, LOCKED, REPLACED }
-const MINT = Color("8ce9d4")
+const MINT = Color("74eabb")
 const PORT = Vector3(23,0,70)
 const CAP = Vector3(-16,6.9,70)
 var w
@@ -62,7 +62,7 @@ func finish_part(i,part,spec):
 	if i==w.RAM:
 		var tint = {5200:"a0acb6",5600:"527187",6000:"865076",6400:"bd8254"}
 		colors["Sandblasted aluminium"] = tint[int(spec.rate)]
-		colors["Chamfer"] = "ffcc81" if spec.cl<=32 else "c5d8dc"
+		colors["Chamfer"] = "ffcc81" if spec.cl<=32 else "c1ccc7"
 		var stamp = "%d GB   /   %d" % [spec.gb/2,spec.rate]
 		w.marking(part,stamp,Vector3(.0036,.0225,0),3.2,Color.WHITE)
 		part.get_node("Marking").basis = Basis(Vector3.FORWARD,Vector3.UP,Vector3.RIGHT)
@@ -71,7 +71,7 @@ func finish_part(i,part,spec):
 		colors["NVMe solder mask"] = "222324" if samsung else ("114572" if spec.gen==4 else "164944")
 		colors["Drive label"] = "35383c" if samsung else "e3ebed"
 		var stamp = spec.short.replace(" · ","\n")
-		w.marking(part,stamp,Vector3(-.0265,.0025,0),2.24 if stamp.length()>20 else 3.0,Color.WHITE if samsung else Color("142530"))
+		w.marking(part,stamp,Vector3(-.0265,.0025,0),2.24 if stamp.length()>20 else 3.0,Color.WHITE if samsung else Color("101212"))
 	for j in part.mesh.get_surface_count():
 		var mat = part.mesh.surface_get_material(j)
 		if colors.has(mat.resource_name):
@@ -247,16 +247,16 @@ func open(i):
 	w.txt(846,26,258,48,"Память DDR5" if ram else "SSD M.2",26,Color.WHITE,true)
 	w.btn(1113,23,140,"К столу",w.desk)
 	w.txt(846,92,405,57,w.product_name(i),18,w.PALE)
-	w.panel(846,149,404,1,Color("405565"))
+	w.panel(846,149,404,1,Color("414b47"))
 	strip = w.txt(846,173,408,62,"",20,MINT,true)
 	advice = w.txt(846,238,402,140,"",19 if w.options.large else 17,Color.WHITE)
 	action = w.btn(846,393,405,"",turn,true)
 	reset = w.btn(846,448,405,"",undo)
-	w.panel(846,521,404,1,Color("405565"))
+	w.panel(846,521,404,1,Color("414b47"))
 	if w.speak:
 		w.txt(846,542,405,36,"ВИНТИК    /    Подсказка",16,w.GOLD,true)
 	result = w.txt(846,583,404,121,"",17,w.PALE)
-	w.panel(0,665,818,55,Color("11212af5"))
+	w.panel(0,665,818,55,Color("121414fa"))
 	hint = w.txt(22,681,776,36,CONTROLS,16,w.PALE)
 	refresh()
 	var cam = w.camera
@@ -395,7 +395,7 @@ func draw_targets():
 			var p = latch(i,0)
 			var color = MINT if slots[i] in [SEATED,READY] else w.GOLD
 			var base = p+Vector2(0,-29)
-			w.layer.draw_circle(base,14,Color("10212bee"))
+			w.layer.draw_circle(base,14,Color("121414fa"))
 			w.layer.draw_string(ThemeDB.fallback_font,base+Vector2(-10,5),NAMES[i],HORIZONTAL_ALIGNMENT_CENTER,20,14,color)
 			if slots[i]==CLOSED and used()<2 and LOOSE not in slots:
 				for j in 2:

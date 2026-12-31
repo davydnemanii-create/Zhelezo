@@ -1,7 +1,9 @@
 [
   [
     {"name":"MSI PRO B650M-A WIFI","short":"B650M-A WIFI","price":180,"source":"https://www.msi.com/Motherboard/PRO-B650M-A-WIFI/Specification","wifi":true},
-    {"name":"MSI PRO B650M-A","short":"B650M-A","price":154,"wifi":false,"source":"https://www.msi.com/Motherboard/PRO-B650M-A/Specification"}
+    {"name":"MSI PRO B650M-A","short":"B650M-A","price":154,"wifi":false,"source":"https://www.msi.com/Motherboard/PRO-B650M-A/Specification"},
+    {"name":"MSI PRO B760M-A WIFI","short":"PRO B760M-A WIFI","price":162,"source":"https://www.msi.com/Motherboard/PRO-B760M-A-WIFI/Specification","wifi":true,"socket":"LGA1700"},
+    {"name":"MSI B760M GAMING PLUS WIFI","short":"B760M GAMING PLUS WIFI","price":185,"source":"https://www.msi.com/Motherboard/B760M-GAMING-PLUS-WIFI/Specification","wifi":true,"socket":"LGA1700"}
   ],
   [
     {"name":"AMD Ryzen 5 7600X","short":"Ryzen 5 7600X","price":220,"cores":6,"threads":12,"base":4.7,"boost":5.3,"tdp":105,"cache":32,"graphics":"Graphics","source":"https://www.amd.com/en/products/processors/desktops/ryzen/7000-series/amd-ryzen-5-7600X.html"},
@@ -27,14 +29,26 @@
     {"name":"AMD Ryzen 7 8700G","short":"Ryzen 7 8700G","price":265,"cores":8,"threads":16,"base":4.2,"boost":5.1,"tdp":65,"cache":16,"graphics":"780M","source":"https://www.amd.com/en/products/processors/desktops/ryzen/8000-series/amd-ryzen-7-8700g.html"},
     {"name":"AMD Ryzen 5 8600G","short":"Ryzen 5 8600G","price":178,"cores":6,"threads":12,"base":4.3,"boost":5,"tdp":65,"cache":16,"graphics":"760M","source":"https://www.amd.com/en/products/processors/desktops/ryzen/8000-series/amd-ryzen-5-8600g.html"},
     {"name":"AMD Ryzen 5 8500G","short":"Ryzen 5 8500G","price":148,"cores":6,"threads":12,"base":3.5,"boost":5,"tdp":65,"cache":16,"graphics":"740M","source":"https://www.amd.com/en/products/processors/desktops/ryzen/8000-series/amd-ryzen-5-8500g.html"},
-    {"name":"AMD Ryzen 5 9600","short":"Ryzen 5 9600","price":210,"cores":6,"threads":12,"base":3.8,"boost":5.2,"tdp":65,"cache":32,"graphics":"Graphics","source":"https://www.amd.com/en/products/processors/desktops/ryzen/9000-series/amd-ryzen-5-9600.html"}
+    {"name":"AMD Ryzen 5 9600","short":"Ryzen 5 9600","price":210,"cores":6,"threads":12,"base":3.8,"boost":5.2,"tdp":65,"cache":32,"graphics":"Graphics","source":"https://www.amd.com/en/products/processors/desktops/ryzen/9000-series/amd-ryzen-5-9600.html"},
+    {"name":"Intel Core i3-12100","short":"Core i3-12100","price":96,"cores":4,"threads":8,"base":3.3,"boost":4.3,"tdp":60,"turbo":89,"cache":12,"graphics":"UHD 730","socket":"LGA1700","source":"https://www.intel.com/content/www/us/en/products/sku/134584/intel-core-i312100-processor-12m-cache-up-to-4-30-ghz/specifications.html"},
+    {"name":"Intel Core i3-13100F","short":"Core i3-13100F","price":83,"cores":4,"threads":8,"base":3.4,"boost":4.5,"tdp":58,"turbo":110,"cache":12,"graphics":"","socket":"LGA1700","source":"https://www.intel.com/content/www/us/en/products/sku/230576/intel-core-i313100f-processor-12m-cache-up-to-4-50-ghz/specifications.html"},
+    {"name":"Intel Core i5-12400F","short":"Core i5-12400F","price":110,"cores":6,"threads":12,"base":2.5,"boost":4.4,"tdp":65,"turbo":117,"cache":18,"graphics":"","socket":"LGA1700","source":"https://www.intel.com/content/www/us/en/products/sku/134587/intel-core-i512400f-processor-18m-cache-up-to-4-40-ghz/specifications.html"},
+    {"name":"Intel Core i5-12400","short":"Core i5-12400","price":130,"cores":6,"threads":12,"base":2.5,"boost":4.4,"tdp":65,"turbo":117,"cache":18,"graphics":"UHD 730","socket":"LGA1700","source":"https://www.intel.com/content/www/us/en/products/sku/134586/intel-core-i512400-processor-18m-cache-up-to-4-40-ghz/specifications.html"},
+    {"name":"Intel Core i5-13400F","short":"Core i5-13400F","price":157,"cores":10,"threads":16,"base":2.5,"boost":4.6,"tdp":65,"turbo":148,"cache":20,"graphics":"","socket":"LGA1700","source":"https://www.intel.com/content/www/us/en/products/sku/230501/intel-core-i513400f-processor-20m-cache-up-to-4-60-ghz/specifications.html"},
+    {"name":"Intel Core i5-13600K","short":"Core i5-13600K","price":236,"cores":14,"threads":20,"base":3.5,"boost":5.1,"tdp":125,"turbo":181,"cache":24,"graphics":"UHD 770","socket":"LGA1700","source":"https://www.intel.com/content/www/us/en/products/sku/230493/intel-core-i513600k-processor-24m-cache-up-to-5-10-ghz/specifications.html"},
+    {"name":"Intel Core i5-14600K","short":"Core i5-14600K","price":255,"cores":14,"threads":20,"base":3.5,"boost":5.3,"tdp":125,"turbo":181,"cache":24,"graphics":"UHD 770","socket":"LGA1700","source":"https://www.intel.com/content/www/us/en/products/sku/236799/intel-core-i5-processor-14600k-24m-cache-up-to-5-30-ghz/specifications.html"},
+    {"name":"Intel Core i7-13700K","short":"Core i7-13700K","price":320,"cores":16,"threads":24,"base":3.4,"boost":5.4,"tdp":125,"turbo":253,"cache":30,"graphics":"UHD 770","socket":"LGA1700","source":"https://www.intel.com/content/www/us/en/products/sku/230500/intel-core-i713700k-processor-30m-cache-up-to-5-40-ghz/specifications.html"},
+    {"name":"Intel Core i7-14700KF","short":"Core i7-14700KF","price":348,"cores":20,"threads":28,"base":3.4,"boost":5.6,"tdp":125,"turbo":253,"cache":33,"graphics":"","socket":"LGA1700","source":"https://www.intel.com/content/www/us/en/products/sku/236789/intel-core-i7-processor-14700kf-33m-cache-up-to-5-60-ghz/specifications.html"},
+    {"name":"Intel Core i9-14900K","short":"Core i9-14900K","price":450,"cores":24,"threads":32,"base":3.2,"boost":6,"tdp":125,"turbo":253,"cache":36,"graphics":"UHD 770","socket":"LGA1700","source":"https://www.intel.com/content/www/us/en/products/sku/236773/intel-core-i9-processor-14900k-36m-cache-up-to-6-00-ghz/specifications.html"}
   ],
   [
-    {"name":"Noctua NH-U12S SE-AM4","short":"NH-U12S SE-AM4","price":80,"height":158,"fan":120,"rpm":1500,"source":"https://www.noctua.at/en/products/nh-u12s-se-am4/specifications"},
+    {"name":"Noctua NH-U12S SE-AM4","short":"NH-U12S SE-AM4","price":80,"height":158,"fan":120,"rpm":1500,"source":"https://www.noctua.at/en/products/nh-u12s-se-am4/specifications","amd_only":true},
     {"name":"Noctua NH-U12S redux","short":"NH-U12S redux","price":49,"height":158,"fan":120,"rpm":1700,"source":"https://www.noctua.at/en/products/nh-u12s-redux/specifications"},
     {"name":"Noctua NH-U12S chromax.black","short":"NH-U12S chromax.black","price":92,"height":158,"fan":120,"rpm":1500,"source":"https://www.noctua.at/en/products/nh-u12s-chromax-black/specifications"},
     {"name":"Noctua NH-U9S","short":"NH-U9S","price":55,"height":125,"fan":92,"rpm":2000,"source":"https://www.noctua.at/en/products/nh-u9s/specifications"},
-    {"name":"Noctua NH-U9S chromax.black","short":"NH-U9S chromax.black","price":67,"height":125,"fan":92,"rpm":2000,"source":"https://www.noctua.at/en/products/nh-u9s-chromax-black/specifications"}
+    {"name":"Noctua NH-U9S chromax.black","short":"NH-U9S chromax.black","price":67,"height":125,"fan":92,"rpm":2000,"source":"https://www.noctua.at/en/products/nh-u9s-chromax-black/specifications"},
+    {"name":"MSI MAG CORELIQUID A12 240","short":"A12 240","price":99,"height":240,"fan":120,"rpm":2200,"aio":true,"source":"https://storage-asset.msi.com/datasheet/liquid-cooling/us/MAG-CORELIQUID-A12-240.pdf"},
+    {"name":"Cooler Master MasterLiquid 240L Core ARGB","short":"240L Core","price":86,"height":240,"fan":120,"rpm":1750,"aio":true,"source":"https://www.coolermaster.com/en-us/products/masterliquid-240l-core-argb.html"}
   ],
   [
     {"name":"Учебный БП · 300 Вт","short":"300 Вт","watts":300,"price":38,"depth":140,"source":""},

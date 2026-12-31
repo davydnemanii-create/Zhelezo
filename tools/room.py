@@ -5,15 +5,15 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from geometry import *
 
-oak = material('Oiled oak','975836')
-felt = material('Workbench','1b3c3e',0,.78)
+oak = material('Oiled oak','804d34')
+felt = material('Workbench','202c29',0,.78)
 rule = material('Mat print','689088')
 orange = material('Enamel','e88b35',.16)
 boxboard = material('Kraft','b48050')
 paper = material('Label','f4e9cb')
 tape = material('Packing tape','d2a365',0,.26)
 white = material('Shell','ecede2',.12,.26)
-aqua = material('LED','5bffdb')
+aqua = material('LED','23e9a3')
 screen = material('LCD','14252c',.09,.3)
 group('Desk')
 box(0,0,-45,1820,1340,45,oak,9)
@@ -22,7 +22,7 @@ for y in range(-615,633,164):
 # ESD mat, edge stitching and printed ruler.
 box(0,-151,.1,1136,564,5,black,2)
 box(0,-151,5,1133,561,1,felt,.42)
-grid = material('Mat grid','254749',0,.84)
+grid = material('Mat grid','31423c',0,.84)
 for x in range(-525,550,25):
     box(x,-146,6, .42,516,.05,grid)
 for y in range(-400,113,25):
@@ -71,10 +71,10 @@ def egg(x,y,z,w,d,h,m,power=1):
 graphite = material('Graphite ABS','2b323b',.14,.48)
 keycap = material('PBT','58606b',.08,.48)
 trim = material('Aluminium trim','aab7c2',.78,.26)
-accent = material('Ochre rubber','de7b29',.02,.58)
+accent = material('Emerald rubber','12ac77',.02,.58)
 glass = material('Smoked glass','0a1a23',.35,.16)
 pad = material('EVA foam','17222a',0,.83)
-mint = material('Mint polymer','52b8ae',.1)
+mint = material('Mint polymer','10cf89',.1)
 group('Tools')
 # 65% keyboard. Sculpted keycap tops and staggered rows in key units.
 shell(-440,178,[(0,143,45,0),(6,151,49,0),(11,150,49,0)],carbon,.14)
@@ -224,7 +224,7 @@ for x in (36,49):
     prism([(x-4,62),(x+4,62),(x,68)],77.2,77.4,cocoa)
 # Vintik: a floating inspection loupe with a ratchet crown and a folding driver.
 petrol = material('Marine lacquer','145364',.38,.26)
-honey = material('Amber enamel','f69920',.28,.26)
+honey = material('Ceramic enamel','edf4f0',.28,.26)
 lens = material('Optical coating','104154',.38,.16)
 group('Vintik')
 egg(0,1,59,48,39,49,petrol)
@@ -298,4 +298,100 @@ box(41,-71,22,43,3,30,rubber,1)
 for x in (31,41,51):
     box(x,-73,31,2,3,10,tin)
 box(42,-71,60,28,4,15,orange,1)
+# Workroom, rear wall at y=1450. Open front for the pull-back camera.
+group('Studio')
+wall = material('Plaster','434b49',0,.85)
+concrete = material('Concrete','424948',0,.82)
+moss = material('Moss','186147',.15)
+box(0,0,-812,5400,4550,46,rubber)
+for i in range(-4,5):
+    for j in range(-3,3):
+        box(i*600,300+j*600,-770,597,597,10,concrete,2)
+box(0,1480,-760,5400,60,2850,wall)
+box(0,1435,-760,5400,31,100,carbon)
+for s in (-1,1):
+    box(s*2660,0,-760,80,3000,2850,wall)
+    for y in (-545,545):
+        box(s*774,y,-760,86,86,720,carbon,8)
+        box(s*774,y,-760,95,95,32,black,5)
+    box(s*774,0,-115,84,1230,70,carbon,5)
+    for i in range(4):
+        box(s*731,-511,-710+i*148,311,334,142,board,6)
+        box(s*731,-685,-615+i*148,126,18,14,tin,3)
+box(0,508,-591,1520,56,79,carbon,5)
+box(0,0,-64,1800,1310,12,moss,4)
+
+# Slatted acoustic wall, backlit nameplate and overhead task lighting.
+for i in range(-19,20):
+    box(i*60,1418,-660,37,60,2600,oak,4)
+box(0,1365,650,1630,80,520,black,34)
+box(0,1321,650,1530,14,9,aqua,3)
+for z in (550,1480):
+    box(0,1223,z,2070,345,44,carbon,9)
+    box(0,1050,z+6,1970,8,12,aqua,2)
+    for s in (-1,1):
+        box(910*s,1346,z-196,32,44,200,black,4)
+for i in range(8):
+    x = -814+i*225
+    box(x,1240,1524,204,228,231,board if i%3 else moss,6)
+    box(x,1124,1554,204,5,9,aqua)
+    box(x,1124,1680,97,5,39,tin)
+
+# A pegboard with hand tools under the backlit shelf.
+box(0,1338,-120,1870,86,624,board,18)
+for ix in range(-19,20):
+    for iz in range(12):
+        box(ix*46,1294,-70+iz*46,10,5,10,rubber,2)
+for j in range(6):
+    x = -750+j*86
+    tube([(x,1248,128),(x,1248,402)],9,tin)
+    tube([(x,1248,127),(x,1248,260)],28,moss if j%2 else black)
+    tube([(x,1248,180),(x,1248,193)],29,trim)
+for j in range(4):
+    x = 116+194*j
+    box(x,1225,111,174,141,136,carbon,12)
+    box(x,1152,165,97,5,41,silk,1)
+    for k in range(3):
+        tube([(x-47+42*k,1225,237),(x-57+53*k,1225,327+26*k)],13,black)
+box(0,1170,58,1850,284,30,carbon,4)
+box(0,1024,68,1820,8,6,aqua,2)
+# Parts racks. Parcels and a small tower with illuminated fan rings.
+for s in (-1,1):
+    for x in (1370,2450):
+        for y in (675,1340):
+            box(x*s,y,-760,38,38,2440,carbon,5)
+    for j in range(5):
+        z = -635+j*563
+        box(1910*s,1000,z,1150,740,45,board,6)
+        box(1910*s,628,z+22,1128,9,7,aqua,2)
+        if j==4:
+            continue
+        for k in range(3):
+            x = (1570+k*342)*s
+            h = rng.randint(173,440)
+            if j==2 and s==-1:
+                box(x,994,z+45,260,531,472,black,12)
+                for f in range(3):
+                    tube([(x+63*cos(t*tau/48),726,z+132+144*f+63*sin(t*tau/48))
+                          for t in range(49)],5,[aqua,tin,moss][k])
+                continue
+            m = boxboard if s==1 else (moss if k==0 else carbon)
+            box(x,986,z+45,306,505,h,m,7)
+            box(x,730,z+45,47,8,h,tape if s==1 else black)
+            box(x,729,z+25+h,305,9,9,cocoa if s==1 else moss)
+            box(x,986,z+45+h,47,505,2,tape if s==1 else black)
+            box(x+68,724,z+h-66,110,5,77,paper)
+            for u in range(9):
+                box(x+28+u*9,720,z+h-58,2+u%4,4,39,black)
+
+# Swivel stool beside the bench.
+for i in range(5):
+    a = i*tau/5
+    x,y = 1240+253*cos(a),-690+253*sin(a)
+    tube([(1240,-690,-612),(x,y,-683)],22,carbon)
+    cyl(x,y,-759,36,76,black,10)
+cyl(1240,-690,-661,43,421,steel,6)
+cyl(1240,-690,-279,243,83,black,21,64)
+cyl(1240,-690,-223,244,10,moss,4,64)
+cyl(1240,-690,-215,241,52,board,22,64)
 export('room.glb')

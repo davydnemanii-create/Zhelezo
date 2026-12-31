@@ -4,6 +4,7 @@ import sys
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from geometry import *
+import geometry
 
 white = material('Frost enamel', 'c7cbd0', .16, .32)
 gun = material('Grit blasted', '555f69', .48, .34)
@@ -64,7 +65,11 @@ def fascia(index,right,cy,depth,height,m,led):
         for j,y in enumerate(([-82,82] if index==0 else [-117,0,117])):
             r = 72 if index==0 else 52
             cyl(0,y,3,r+5,3,carbon,.6,64)
+            group('IntakeRotor%d_%d'%(index,j),(right,cy+y,depth*.5-26))
             impeller(0,y,6,r)
+            for pts,_,_ in parts[geometry.part][1].values():
+                pts[:] = [(right+z,cy+v,depth*.5-26-u) for u,v,z in pts]
+            geometry.part = 'Intake'
             ring(0,y,11,r-3,3.5,led)
             ring(0,y,12,r*.27,1.6,cyan if index==2 else tin)
             if index==2:
@@ -134,7 +139,9 @@ def card(index, spec):
     for j in range(count):
         x = (j+.5-count/2)*step
         cyl(x,4,thick-6,step*.50,1,gun,.4,64)
+        group('GpuRotor%d_%d'%(index,j),(x,4,0))
         impeller(x,4,thick-5,step*.48)
+        geometry.part = 'Card%d'%index
         ring(x,4,thick+.3,step*.455,1.25,trim)
         if red:
             ring(x,4,thick+1,step*.118,1,ruby)
@@ -237,7 +244,11 @@ def chassis(index, spec):
     # Rear fan made in the XY plane, then turned to face into the case.
     group('Exhaust'+str(index))
     box(0,0,0,118,118,19,ink,4)
+    group('RearRotor%d'%index,(left+5,38,110))
     impeller(0,0,19,55)
+    for pts,_,_ in parts[geometry.part][1].values():
+        pts[:] = [(left+5+z,38+x,110+y) for x,y,z in pts]
+    geometry.part = 'Exhaust'+str(index)
     ring(0,0,25,54,2.9,led)
     ring(0,0,25,14,1.6,led)
     for dx in (-52,52):

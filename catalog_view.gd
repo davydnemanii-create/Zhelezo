@@ -3,7 +3,7 @@ extends RefCounted
 const Parts = preload("res://catalog.gd")
 const PAGE = 8
 const METRIC = ["price","cores","height","watts","limit","ram","gb","gb"]
-const SORT = ["Цена","Ядра","Высота","Мощность","Длина GPU","Видеопамять","Объём","Объём"]
+const SORT = ["Цена","Ядра","Габарит","Мощность","Длина GPU","Видеопамять","Объём","Объём"]
 var w
 var order := 0
 var affordable := false
@@ -17,9 +17,9 @@ func _init(game):
 
 func details(i,p):
 	match i:
-		0: return "AM5    /    "+("Wi-Fi 6E + LAN" if p.wifi else "LAN")
-		1: return "%d ядер    /    %d Вт    /    %s" % [p.cores,p.tdp,"без графики" if p.graphics=="" else "Radeon "+p.graphics]
-		2: return "%d мм    /    %d об/мин" % [p.height,p.rpm]
+		0: return Parts.socket(p)+"    /    "+("Wi-Fi 6E + LAN" if p.wifi else "LAN")
+		1: return "%s  /  %d ядер  /  %d Вт  /  %s" % [Parts.socket(p),p.cores,p.tdp,"без графики" if p.graphics=="" else Parts.video(p)]
+		2: return ("СЖО  " if p.get("aio",false) else "Башня  ")+"%d мм    /    %d об/мин" % [p.height,p.rpm]
 		3: return "%d Вт    /    %d мм" % [p.watts,p.depth]
 		4: return "Карта до %d мм" % p.limit
 		5: return "%d ГБ    /    %d мм    /    БП от %d Вт" % [p.ram,p.length,p.psu]
@@ -73,7 +73,7 @@ func listing(index=0):
 		var id = rows[page*PAGE+k]
 		var p = Parts.entry(i,id)
 		var y = 145+k*60
-		w.panel(40,y,1200,1,Color("354654"))
+		w.panel(40,y,1200,1,Color("343c39"))
 		var row = w.btn(40,y+8,478,p.name,w.show_product.bind(i,id),w.viewing==id)
 		row.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		row.tooltip_text = p.source
@@ -118,19 +118,19 @@ func compare(other):
 	var values = Parts.notes(i,right)
 	for j in specs.size():
 		w.txt(43,193+j*65,236,45,specs[j][0],17,w.PALE)
-		w.panel(44,232+j*65,1190,1,Color("384957"))
+		w.panel(44,232+j*65,1190,1,Color("343c39"))
 	for k in 2:
 		var p = [left,right][k]
 		var x = 283+483*k
-		var tint = w.GOLD if k==0 else Color("80e6d2")
+		var tint = w.GOLD if k==0 else Color("74eabb")
 		w.txt(x,105,462,65,p.name,20,tint,true)
 		for j in specs.size():
 			w.txt(x,191+j*65,460,44,[specs,values][k][j][1],19,tint if specs[j][1]!=values[j][1] else Color.WHITE,true)
 		if i==w.GPU and w.placed[w.CASE]!=w.SHOP and not w.projects.exam():
-			var delta = w.entry(w.CASE).limit-p.length
+			var delta = w.gpu_limit()-p.length
 			w.txt(x+121,523,340,37,("Запас %d мм" % delta) if delta>=0 else ("Длиннее на %d мм" % -delta),17,w.PALE if delta>=0 else Color("ff9888"))
 		w.txt(x,519,439,40,"$%d" % p.price,23,tint,true)
-		w.panel(x,566,434,6,Color("394650"))
+		w.panel(x,566,434,6,Color("343c39"))
 		w.panel(x,566,434*p.price/maxf(left.price,right.price),6,tint)
 		w.btn(x,619,438,"Открыть модель",w.show_product.bind(i,[w.viewing,other][k]),k==0)
 	w.txt(43,525,226,44,"Цена в игре",17,w.PALE)

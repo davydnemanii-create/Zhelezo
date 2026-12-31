@@ -6,6 +6,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from geometry import *
+import geometry
 
 group('PCB')
 box(-3,-31,-1.6,243,243,1.6,board,.24)
@@ -61,8 +62,8 @@ for x,y,w,d,h in [(-82,18,28,108,23),(-17,70,82,13,15),(65,-108,43,40,9)]:
         box(x,y-d/2+1.6+3*i,h-3,w,2.3,3,carbon,.27)
     box(x,y,h,w*.84,d*.68,.65,black,.2)
 text('PRO SERIES',-82,18,23.7,7,silk,pi/2)
-text('B650',65,-108,9.72,6)
-text('PRO B650M-A',-26,-54,.15,5)
+text('PRO',65,-108,9.72,6)
+text('DDR5',-26,-54,.15,5)
 text('DDR5   BOOST',95,8,.16,3.6,silk,pi/2)
 for i,y in enumerate([68,47,23,-3,-22,-41]):
     h = [15,28,16,30,13,22][i]
@@ -130,7 +131,7 @@ for i in range(-3,4):
         box(i*1.5,j*1.2,3.31,1,.6,.32,tin)
         box(i*1.5,j*1.2,3.32,.57,.63,.35,ceramic)
 prism([(-26,18),(-21,23),(-26,23)],3.3,3.55,gold)
-text('AM5',0,-25,1.76,3,black)
+text('LGA',0,-25,1.76,3,black)
 group('Frame',(0,28,5))
 for s in (-1,1):
     box(s*21,0,5,5,45,1.3,steel,.38)
@@ -146,8 +147,7 @@ group('Cover',(0,28,5))
 box(0,0,6.52,40,41,1.18,black,.42)
 box(0,0,7.7,36,36,.46,carbon,.19)
 box(0,-21,6.52,10,3,1.4,black,.38)
-text('AM5',0,3,8.2,8,silk)
-text('LGA 1718',0,-3,8.2,3.5,tin)
+text('CPU',0,3,8.2,7,silk)
 text('KEEP THIS COVER',0,-12,8.2,2.5,tin)
 for s in (-1,1):
     for i in range(3):
@@ -155,6 +155,17 @@ for s in (-1,1):
 group('Lever',(0,-28,5))
 tube([(-17,-28,5),(-8,-28,5),(-5,-26,7),(5,-26,7),(8,-28,5),(26,-28,5),
       (28,-27,5),(29,-25,5),(29,15,5),(30,17,5),(36,23,5),(36,25,5),(32,30,5)],1.17,polish,24)
+group('IntelChip')
+box(0,0,3.87,37.5,45,1.25,die,.34)
+box(0,0,5.1,34,40,1.1,ihs,.42)
+box(0,0,6.2,31.5,38,1.32,ihs,.49)
+for s in (-1,1):
+    for i in range(-5,6):
+        box(s*17.7,2.5*i,5.12,.8,1.4,.2,tin)
+prism([(-18,18),(-15,21.7),(-18,21.7)],5.15,5.25,gold)
+text('intel',0,10,7.54,5.5,carbon)
+text('CORE',0,2,7.54,6,carbon)
+text('LGA 1700',0,-13,7.54,2,carbon)
 group('CPU')
 box(0,0,3.87,40,40,1.25,die,.26)
 for i in range(44):
@@ -252,6 +263,7 @@ for s in (-1,1):
         tube([(21.9,y,z),(48.3,y,z)],3.8,cream,24)
         tube([(21.6,y,z),(48.6,y,z)],2.45,rubber,24)
         tube([(24,y*.72,100+(z-100)*.82),(24,11*s,100+13*t)],2.3,cream)
+group('AirRotor',(0,0,100))
 for i in range(7):
     a = i*tau/7
     blade = [(17,-.24),(27,-.28),(40,-.21),(49,-.12),(55,.07),(55,.39),
@@ -265,6 +277,7 @@ prism(circle(20),24,46,cocoa,1,True)
 prism(circle(17),46,46.4,cocoa,.18,True)
 for radius in (16,17.5,19.2):
     tube([(46.4,y,z) for y,z in circle(radius)+[circle(radius)[0]]],.18,copper,6)
+geometry.part = 'Fan'
 for s in (-1,1):
     tube([(47,s*52.5,47.5),(33,s*62,47.5),(16,s*64,57),(14,s*64,80),
           (10,s*66,86),(10,s*66,114),(14,s*64,120),(16,s*64,143),(33,s*62,152.5),

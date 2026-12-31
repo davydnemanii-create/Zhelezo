@@ -1,7 +1,10 @@
 config_version=5
 
 [application]
-config/name="Мастерская"
+config/name="BIOSed"
+config/icon="res://logo.png"
+config/use_custom_user_dir=true
+config/custom_user_dir_name="Godot/app_userdata/Мастерская"
 run/main_scene="res://workshop.tscn"
 config/features=PackedStringArray("4.8", "Forward Plus")
 

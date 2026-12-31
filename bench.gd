@@ -3,6 +3,13 @@ extends Node3D
 signal changed
 signal leave
 signal ask
+signal liquid_mount
+var liquid := false
+var socket := "AM5"
+var cpu_socket := "AM5"
+var bracket_ok := true
+var amd_mesh
+var intel_mesh
 var stocked := [true,true,true]
 var prepared := 0
 var hints := true
@@ -21,11 +28,11 @@ const FRAME_EDGE = Vector3(0, 0, 51)
 const TARGETS = [Vector2.ZERO, Vector2(-10,-10), Vector2(10,-10), Vector2(10,10), Vector2(-10,10)]
 const DROP = Vector3(0, 7.62, 0)
 const HEADER = Vector3(45, 7, -68)
-const AMBER = Color("ffc16a")
-const IVORY = Color("f2f4f6")
-const MUTED = Color("b3bfc9")
-const PANEL = Color("171e25")
-const DIM = Color("333f49")
+const MINT = Color("19d398")
+const IVORY = Color("f5f7f6")
+const MUTED = Color("c1ccc7")
+const PANEL = Color("111414")
+const DIM = Color("343c39")
 
 @onready var cam: Camera3D = $Camera
 @onready var hud: CanvasLayer = $HUD
@@ -77,6 +84,12 @@ func _ready():
 				metal.set_shader_parameter("polish",base.metallic)
 				metal.set_shader_parameter("rough",base.roughness)
 				child.set_surface_override_material(i,metal)
+	parts.AirRotor.reparent(parts.Fan,false)
+	parts.erase("AirRotor")
+	amd_mesh = parts.CPU.mesh
+	intel_mesh = parts.IntelChip.mesh
+	parts.IntelChip.hide()
+	parts.erase("IntelChip")
 	print_mesh.mesh = PlaneMesh.new()
 	print_mesh.mesh.size = Vector2(56,56)
 	print_mesh.position = DROP + Vector3.UP*.09
@@ -112,7 +125,7 @@ func setup_lighting():
 		add_child(light)
 		light.look_at(-dir)
 		light.light_energy = 1.55 if dir.x < 0 else 0.62
-		light.light_color = Color("fff6e6") if dir.x < 0 else Color("e1efff")
+		light.light_color = Color("f5f7f6") if dir.x < 0 else Color("e1efff")
 		light.shadow_enabled = dir.x < 0
 		light.directional_shadow_max_distance = 670
 		light.shadow_bias = 0.028
@@ -148,30 +161,30 @@ func button_at(x,y,w,value,callback,accent=false) -> Button:
 	for state in ["normal","hover","pressed","hover_pressed","focus"]:
 		var style := StyleBoxFlat.new()
 		var pressed = state in ["pressed","hover_pressed"]
-		style.bg_color = AMBER if accent else Color("253644")
-		style.border_color = Color("ffdb93") if accent else Color("425868")
+		style.bg_color = MINT if accent else Color("212624")
+		style.border_color = Color("4ae7af") if accent else Color("414b47")
 		style.set_border_width_all(1)
-		style.set_corner_radius_all(10)
+		style.set_corner_radius_all(7)
 		style.content_margin_left = 13
 		style.content_margin_right = 13
 		style.shadow_color = Color(0,0,0,.23)
-		style.shadow_size = 3
+		style.shadow_size = 1
 		style.shadow_offset = Vector2(0,2)
 		if state=="hover":
-			style.bg_color = Color("ffce87") if accent else Color("314b58")
-			style.border_color = Color("ffe1a2") if accent else Color("71cfc0")
+			style.bg_color = Color("43efb4") if accent else Color("254435")
+			style.border_color = Color("e8fff5") if accent else Color("4ae7af")
 		if pressed:
 			style.bg_color = style.bg_color.darkened(.15)
 			style.shadow_size = 0
 		if state=="focus":
 			style.draw_center = false
 			style.shadow_size = 0
-			style.border_color = Color("a3f5df")
+			style.border_color = Color("e8fff5")
 			style.set_border_width_all(2)
 		b.add_theme_stylebox_override(state,style)
 		var prefix = "" if state=="normal" else state+"_"
 		b.add_theme_color_override("font_"+prefix+"color",PANEL if accent else IVORY)
-		b.add_theme_color_override("icon_"+state+"_color",PANEL if accent else Color("85e3cf"))
+		b.add_theme_color_override("icon_"+state+"_color",PANEL if accent else Color("4ae7af"))
 	b.button_down.connect(func(): b.scale = Vector2(.975,.96))
 	b.button_up.connect(func():
 		b.create_tween().set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT).tween_property(b,"scale",Vector2.ONE,.13)
@@ -186,10 +199,10 @@ func setup_hud():
 	overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	overlay.draw.connect(draw_overlay)
 	label_at(969,30,157,36,"Винтик",21,IVORY,true)
-	phase = label_at(921,105,245,30,"",17,AMBER,true)
+	phase = label_at(921,105,245,30,"",17,MINT,true)
 	heading = label_at(921,166,337,76,"",27,IVORY,true)
 	copy = label_at(921,248,327,145,"",19)
-	feedback = label_at(921,402,327,76,"",17,AMBER)
+	feedback = label_at(921,402,327,76,"",17,MINT)
 	action = button_at(921,481,327,"",act,true)
 	erase = button_at(921,532,327,"Очистить крышку",clear_paste)
 	note = label_at(921,594,327,23,"При настоящей сборке",16,IVORY,true)
@@ -220,11 +233,8 @@ func refresh_hints():
 func draw_overlay():
 	overlay.draw_rect(Rect2(889,0,391,720),PANEL)
 	overlay.draw_rect(Rect2(0,648,889,72),PANEL)
-	var hex := PackedVector2Array()
-	for i in 7:
-		hex.append(Vector2(939,46)+Vector2.from_angle(i*PI/3+PI/6)*17)
-	overlay.draw_polyline(hex,AMBER,3,true)
-	overlay.draw_circle(Vector2(939,46),6,AMBER,false,3,true)
+	overlay.draw_texture_rect_region(preload("res://logo.png"),Rect2(917,24,44,44),Rect2(208,208,608,608))
+	overlay.draw_rect(Rect2(889,0,2,720),DIM)
 	overlay.draw_line(Vector2(921,583),Vector2(1248,583),DIM)
 	if blocked or orbiting or moving_view or missing>=0:
 		return
@@ -235,7 +245,7 @@ func draw_overlay():
 		var p := cam.unproject_position(marks[i])
 		if not Rect2(16,16,855,615).has_point(p) or cam.is_position_behind(marks[i]):
 			continue
-		var col := AMBER
+		var col := MINT
 		var radius := 15.0
 		if step == 6:
 			radius = cam.unproject_position(marks[i]+cam.global_basis.x*(1.95 if i==0 else 1.15)).distance_to(p)
@@ -254,7 +264,7 @@ func draw_overlay():
 		if step!=6:
 			overlay.draw_circle(p,3,col,true,-1,true)
 		if holding==i and step==10:
-			overlay.draw_arc(p,21,-PI/2,-PI/2+TAU*elapsed/.58,48,AMBER,4,true)
+			overlay.draw_arc(p,21,-PI/2,-PI/2+TAU*elapsed/.58,48,MINT,4,true)
 		if hover==i and step!=6 and drag=="" and holding<0:
 			var info: String = target_name(i)
 			var w := ThemeDB.fallback_font.get_string_size(info,HORIZONTAL_ALIGNMENT_LEFT,-1,16).x+24
@@ -268,7 +278,7 @@ func target_name(i):
 	match step:
 		0,4: return "Рычаг сокета"
 		1,3: return "Прижимная рамка"
-		2: return cpu_label if i==0 else "Сокет AM5"
+		2: return cpu_label if i==0 else "Сокет "+socket
 		5: return "Защитная крышка"
 		7: return "Скоба вентилятора"
 		8: return "Защита подошвы"
@@ -450,6 +460,10 @@ func enter(index):
 	action.visible = step in [2,6,13,14]
 	action.text = {2:"Повернуть на 90°   (R)",6:"Перейти к кулеру",13:"Снять и изучить отпечаток",14:"Очистить и повторить"}.get(step,"")
 	erase.visible = step==6
+	if step==6 and liquid:
+		action.text = "К монтажу СЖО"
+	if step==2 and stocked[1] and cpu_socket!=socket:
+		copy.text = "Сокет платы — "+socket+". На процессоре маркировка "+cpu_socket+". Сверь крепление перед установкой."
 	if missing>=0:
 		heading.text = "Сокет открыт" if missing==1 else "Процессор на месте"
 		copy.text = "Теперь понадобится процессор. Я подожду здесь, пока ты за ним сходишь." if missing==1 else "Паста идёт в комплекте с кулером. Забери его со стола, когда будешь готов."
@@ -511,7 +525,12 @@ func act():
 				action.text = "В симуляции без пасты"
 				warn("Без пасты процессор может перегреться. Повторное нажатие продолжит опыт.")
 			else:
-				enter(7)
+				if liquid:
+					liquid_mount.emit()
+				elif not bracket_ok:
+					warn("У кулера нет крепления LGA1700. Верни его в магазине и выбери совместимый.")
+				else:
+					enter(7)
 		13:
 			imprint()
 			enter(14)
@@ -608,7 +627,10 @@ func move_part(p):
 		parts[key].global_position += delta
 
 func end_drag():
-	if step==2 and turns != 0:
+	if step==2 and cpu_socket!=socket:
+		enter(2)
+		warn("Чип %s не войдёт в %s. Верни процессор через магазин." % [cpu_socket,socket])
+	elif step==2 and turns != 0:
 		enter(step)
 		warn("Треугольники с разных сторон. Не дави на чип, поверни его клавишей R.")
 	elif not snapped:
@@ -643,7 +665,7 @@ func click_part(p):
 		elif hit==0 or center.distance_to(p)<80 or (step==2 and cam.unproject_position(parts.CPU.global_position).distance_to(p)<95):
 			start_drag(p)
 		else:
-			warn("Возьми деталь за янтарную метку и перетащи к месту установки.")
+			warn("Возьми деталь за зелёную метку и перетащи к месту установки.")
 		return
 	if hit<0:
 		if step<13:

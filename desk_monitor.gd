@@ -100,17 +100,17 @@ func tile(rect,color):
 	canvas.draw_style_box(box,rect)
 
 func paint():
-	var mint = Color("65ffdf")
-	var ink = Color("0b2131")
-	var amber = Color("ffbd56")
-	canvas.draw_rect(Rect2(Vector2.ZERO,RES),Color("091722"))
+	var mint = Color("4ae7af")
+	var ink = Color("101212")
+	var accent = Color("19d398")
+	canvas.draw_rect(Rect2(Vector2.ZERO,RES),Color("111414"))
 	if not powered:
-		canvas.draw_circle(Vector2(895,67),13,amber)
+		canvas.draw_circle(Vector2(895,67),13,accent)
 		return
-	canvas.draw_circle(Vector2(57,67),17,mint)
-	label("ЖЕЛЕЗО",99,86,53,Color.WHITE)
-	label("$%d"%state[2],555,86,54,amber)
-	var led = amber if hovered==POWER else mint
+	canvas.draw_texture_rect_region(preload("res://logo.png"),Rect2(32,18,95,95),Rect2(208,208,608,608))
+	label("BIOSed",147,87,65,Color.WHITE)
+	label("$%d"%state[2],555,86,54,accent)
+	var led = accent if hovered==POWER else mint
 	canvas.draw_arc(Vector2(889,67),31,-PI*.33,PI*1.33,42,led,9,true)
 	canvas.draw_line(Vector2(889,23),Vector2(889,64),led,9,true)
 	tile(Rect2(25,128,910,209),Color("aafff0") if hovered==STORE else mint)
@@ -118,8 +118,8 @@ func paint():
 	for j in 3:
 		var x = 679+66*j
 		canvas.draw_polyline(PackedVector2Array([Vector2(x,177),Vector2(x+55,232),Vector2(x,287)]),ink,17,true)
-	tile(Rect2(25,359,445,155),amber if hovered==PARCELS else Color("264356"))
-	tile(Rect2(489,359,446,155),amber if hovered==PROJECTS else Color("264356"))
+	tile(Rect2(25,359,445,155),accent if hovered==PARCELS else Color("212624"))
+	tile(Rect2(489,359,446,155),accent if hovered==PROJECTS else Color("212624"))
 	var fg = ink if hovered==PARCELS else Color.WHITE
 	label("Посылки  %d"%state[3],56,437 if state[4] else 458,57,fg)
 	if state[4]:

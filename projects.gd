@@ -4,7 +4,7 @@ const CASES = preload("res://projects.ru.json")
 const EXAM = 3
 const FIRST_ORDER = 4
 const SHELF = 10
-const MINT = Color("82ebcd")
+const MINT = Color("74eabb")
 const TASKS = "Нужны рабочие питание и охлаждение, монитор, клавиатура, мышь, Ethernet, установленная Windows, обновления и драйверы."
 var w
 var active = 0
@@ -69,7 +69,7 @@ func color_mat():
 			continue
 		var mat = base.duplicate()
 		if palette>0:
-			var colors = ["233e60","315375","7daccd"] if palette==1 else ["4d2b42","623950","e393a2"]
+			var colors = ["254435","315375","7daccd"] if palette==1 else ["4d2b42","623950","e393a2"]
 			mat.albedo_color = Color(colors[["Workbench","Mat grid","Mat print"].find(base.resource_name)])
 		desk.set_surface_override_material(j,mat)
 
@@ -94,9 +94,10 @@ func show_list(index=-1):
 	w.mode = "projects"
 	current = active if index<0 else index
 	w.new_layer()
-	w.panel(0,0,1280,720,Color("07121ccd"))
+	w.panel(0,0,1280,720,Color("060807dd"))
 	w.panel(82,40,1116,636,w.SHELL)
-	w.txt(116,72,563,52,"Сборки и заказы",29,Color.WHITE,true)
+	w.brand(454,76)
+	w.txt(116,72,330,52,"Сборки и заказы",29,Color.WHITE,true)
 	w.txt(668,81,348,41,"Репутация   %d / 3      ·      Доход   $%d" % [int(4 in passed)+int(5 in passed)+int(6 in passed),earned()],16,MINT,true)
 	w.btn(1022,70,145,"К столу",w.desk)
 	for i in CASES.data.size():
@@ -105,11 +106,11 @@ func show_list(index=-1):
 		button.size.y = 53
 		button.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		var badge = "Зачёт" if i in passed else ("На столе" if i==active else "")
-		var label = w.txt(365,y+16,91,34,badge,14,Color("132330") if current==i else MINT,true)
+		var label = w.txt(365,y+16,91,34,badge,14,Color("212624") if current==i else MINT,true)
 		label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	w.btn(116,597,355,"Сменить цвет коврика",style)
 	var job = entry(current)
-	w.panel(501,152,667,1,Color("43525b"))
+	w.panel(501,152,667,1,Color("343c39"))
 	var kind = "Заказ" if current>=FIRST_ORDER else "Практика"
 	w.txt(504,169,650,38,"%s    /    Бюджет $%d"%[kind,job.budget]+("    /    Оплата $%d"%job.reward if job.reward else ""),19,w.GOLD,true)
 	w.txt(504,220,644,118,job.brief,19,Color.WHITE)
@@ -132,7 +133,7 @@ func show_list(index=-1):
 
 func confirm_reset():
 	w.new_layer()
-	w.panel(0,0,1280,720,Color("07121cdd"))
+	w.panel(0,0,1280,720,Color("060807dd"))
 	w.panel(310,202,660,310,w.SHELL)
 	w.txt(350,238,570,50,"Начать эту сборку заново?",25,Color.WHITE,true)
 	w.txt(350,308,575,107,"Покупки и система текущего проекта будут заменены. Сначала сделай копию в «Сохранениях», если хочешь вернуться. Остальные проекты останутся на месте.",17,w.PALE)
@@ -197,7 +198,7 @@ func issues():
 		result.append("Загрузка установленной Windows")
 	if os_pc.data.update!=3:
 		result.append("Обновления")
-	if os_pc.data.packages[0]!=2 or os_pc.data.packages[os_pc.graphics_driver()]!=2:
+	if os_pc.data.packages[0]!=2 or os_pc.package_state(os_pc.graphics_driver())!=2:
 		result.append("Драйверы чипсета и графики")
 	for app in job.apps:
 		if os_pc.data.packages[int(app)]!=2:

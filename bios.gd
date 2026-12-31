@@ -3,12 +3,12 @@ extends Node
 # Fictional firmware interface. All device state is local to this build.
 const GUIDE = "https://download.msi.com/archive/mnu_exe/mb/PROB650M-AWIFI.pdf#page=53"
 const PROFILE = "https://www.msi.com/Landing/msi-click-bios-intel-amd-motherboard"
-const INK = Color("0a141e")
-const CARD = Color("142535")
-const MINT = Color("7aebcf")
-const TEXT = Color("b8cad9")
+const INK = Color("111414")
+const CARD = Color("212624")
+const MINT = Color("74eabb")
+const TEXT = Color("c1ccc7")
 const DELAY = 5.
-enum { DARK, POST, SETUP, CONFIRM, RESULT, SYSTEM }
+enum { DARK, POST, SETUP, CONFIRM, RESULT, SYSTEM, LIVE }
 var system = preload("res://system.gd").new()
 var w
 var rear
@@ -40,13 +40,13 @@ func mouse():
 	return rear.ports[rear.MOUSE]>=0
 
 func output():
-	return "Radeon "+w.entry(1).graphics+"   /   плата" if rear.onboard() else w.entry(w.GPU).short+"   /   видеокарта"
+	return w.Catalog.video(w.entry(1))+"   /   плата" if rear.onboard() else w.entry(w.GPU).short+"   /   видеокарта"
 
 func base():
 	w.new_layer()
 	w.panel(0,0,1280,720,INK)
 	w.panel(0,0,1280,5,MINT)
-	w.panel(0,640,1280,80,Color("152231"))
+	w.panel(0,640,1280,80,Color("101212"))
 	w.btn(26,659,213,"Выключить ПК",rear.open)
 	notice = w.txt(266,651,746,64,"",16,TEXT)
 	notice.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
@@ -69,7 +69,8 @@ func start():
 		notice.text = "ПК включён. "+cause
 		return
 	phase = POST
-	w.txt(88,74,1106,36,"ПЕРВЫЙ ЗАПУСК     /     POST",17,MINT,true)
+	w.brand(85,71)
+	w.txt(280,77,910,36,"ПЕРВЫЙ ЗАПУСК     /     POST",17,MINT,true)
 	title = w.txt(84,142,1110,76,"Проверка оборудования",42,Color.WHITE,true)
 	w.panel(89,250,1098,6,CARD)
 	bar = ColorRect.new()
@@ -111,21 +112,43 @@ func enter_setup():
 func line(y,key,value,color=Color.WHITE):
 	w.txt(65,y,193,32,key,16,TEXT)
 	w.txt(258,y,432,37,value,17,color,true)
-	w.panel(65,y+34,615,1,Color("283c4c"))
+	w.panel(65,y+34,615,1,Color("343c39"))
 
 func option(i,y,label,value):
 	w.txt(751,y,447,30,label,16,TEXT,true)
 	var button = w.btn(751,y+34,462,value,clicked.bind(i),cursor==i)
 	button.focus_mode = Control.FOCUS_NONE
 
+func live_view():
+	phase = LIVE
+	w.blend_view()
+	w.new_layer()
+	w.cooling.yaw = .72
+	w.cooling.aim()
+	w.panel(795,0,485,720,w.SHELL)
+	w.brand(828,32)
+	w.txt(828,126,407,78,"Охлаждение",30,Color.WHITE,true)
+	w.txt(828,203,407,76,w.product_name(2),20,MINT,true)
+	var status = "CPU_FAN1     /     Вращение"
+	if w.cooling.liquid():
+		status += "\nPUMP_FAN1     /     Помпа работает"
+	status += "\nКорпус     /     "+("Вращение" if w.cooling.state.hub>=0 else "Нет питания")
+	w.txt(828,293,411,149,status,18,TEXT)
+	w.txt(828,479,411,91,"Для работы с проводами выключи ПК. Вращение замедлено для осмотра.",17,w.PALE)
+	w.btn(830,605,411,"Вернуться в BIOS   /   Esc",firmware,true)
+	w.btn(28,650,155,"↶  Обзор",w.cooling.orbit.bind(-.55))
+	w.btn(195,650,155,"Обзор  ↷",w.cooling.orbit.bind(.55))
+
 func firmware():
 	phase = SETUP
 	base()
-	w.txt(42,29,710,56,"UEFI BIOS     /     Обзор",30,Color.WHITE,true)
+	w.brand(42,37)
+	w.txt(235,29,501,56,"UEFI BIOS     /     Обзор",30,Color.WHITE,true)
 	w.txt(758,39,477,40,w.product_name(0)+"     ·     Учебный режим",18,MINT,true)
 	w.panel(39,103,663,510,CARD)
 	w.panel(725,103,514,510,CARD)
-	w.txt(65,125,596,39,"Оборудование",22,MINT,true)
+	w.btn(439,115,235,"Охлаждение   /   F",live_view)
+	w.txt(65,125,350,39,"Оборудование",22,MINT,true)
 	line(181,"Процессор",w.product_name(1))
 	line(224,"ОЗУ   /   DDR5","%d ГБ    ·    %d МТ/с" % [w.modules.capacity(),w.entry(w.RAM).rate if xmp else 4800])
 	var banks = []
@@ -144,7 +167,7 @@ func firmware():
 		info = "Монитор подключён к плате. Для вывода через видеокарту переставь HDMI в неё."
 	w.txt(65,536,607,72,info,15,w.GOLD if onboard else TEXT)
 	w.txt(751,125,455,40,"Параметры запуска",22,MINT,true)
-	option(0,184,"Профиль памяти","A-XMP 1    /    %d МТ/с" % w.entry(w.RAM).rate if draft_profile else "Auto    /    4800 МТ/с")
+	option(0,184,"Профиль памяти","XMP 1    /    %d МТ/с" % w.entry(w.RAM).rate if draft_profile else "Auto    /    4800 МТ/с")
 	w.txt(751,272,459,69,"Профиль задаёт скорость и тайминги. Новые значения применятся после перезапуска.",16,TEXT)
 	option(1,356,"Загрузочное устройство","UEFI USB    /    Установочная флешка" if draft_usb else "NVMe    /    SSD M.2")
 	w.txt(751,449,462,67,"Для первой установки нужна флешка с системой. На новом SSD пока нет загрузчика.",16,TEXT)
@@ -230,7 +253,7 @@ func handle(e):
 		return
 	var key = e.keycode
 	if key==KEY_ESCAPE:
-		if phase==CONFIRM:
+		if phase in [CONFIRM,LIVE]:
 			firmware()
 		elif phase==SETUP:
 			discard()
@@ -239,7 +262,9 @@ func handle(e):
 	elif phase==POST and key==KEY_DELETE:
 		enter_setup()
 	elif phase==SETUP:
-		if key==KEY_F10:
+		if key==KEY_F:
+			live_view()
+		elif key==KEY_F10:
 			confirm()
 		elif key in [KEY_UP,KEY_DOWN,KEY_TAB]:
 			cursor = (cursor+(2 if key==KEY_UP else 1))%3

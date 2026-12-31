@@ -15,10 +15,10 @@ const PACKAGES = [
 	["Counter-Strike 2","Библиотека Steam   /   85 ГБ","https://store.steampowered.com/app/730/CounterStrike2/"]
 ]
 const APPS = ["Проводник","Драйверы","Обновления","Программы","Диспетчер задач","Steam и игры"]
-const ACCENTS = ["ffc16a","6cd5ff","67ebc9","b1bef9","fb9e91","74c9f0"]
-const MINT = Color("85e8cf")
-const PANEL = Color("142332")
-const DARK = Color("0b1826")
+const ACCENTS = ["19d398","6cd5ff","74eabb","b1bef9","fb9e91","74c9f0"]
+const MINT = Color("74eabb")
+const PANEL = Color("212624")
+const DARK = Color("111414")
 const FINISHED = 4
 const REBOOT = 2
 var w
@@ -43,10 +43,11 @@ func setup(game,firmware):
 	restore({})
 
 func restore(saved):
-	data = {"step":0,"update":0,"packages":[0,0,0,0,0,0,0,0,0],"folder":false,"file":"","backup":"","trash":"","blocked":false,"wifi":false}
+	data = {"step":0,"update":0,"packages":[0,0,0,0,0,0,0,0,0],"folder":false,"file":"","backup":"","trash":"","blocked":false,"wifi":false,"uhd":0}
 	if not saved.is_empty():
 		data = saved.duplicate(true)
 		data.wifi = saved.get("wifi",false) and w.entry(0).wifi
+		data.uhd = int(saved.get("uhd",0))
 		data.step = int(saved.step)
 		data.update = int(saved.update)
 		for i in saved.packages.size():
@@ -57,6 +58,8 @@ func restore(saved):
 
 func valid_save(d):
 	if not d is Dictionary or d.get("step") not in [0.,1.,2.,3.,4.] or d.get("update") not in [0.,1.,2.,3.]:
+		return false
+	if d.has("uhd") and (typeof(d.uhd) not in [TYPE_INT,TYPE_FLOAT] or float(d.uhd) not in [0.,1.,2.]):
 		return false
 	if not d.get("packages") is Array or d.packages.size() not in [6,PACKAGES.size()]:
 		return false
@@ -92,7 +95,7 @@ func frame():
 	paint.shader = preload("res://wallpaper.gdshader")
 	sky.material = paint
 	w.layer.add_child(sky)
-	w.panel(0,653,1280,67,Color("0a1524f8"))
+	w.panel(0,653,1280,67,Color("121414fa"))
 	w.btn(15,665,163,"Выключить",rear.open)
 	w.btn(189,665,170,"Перезапуск",bios.start)
 	note = w.txt(380,656,695,62,"",15,w.PALE)
@@ -200,13 +203,13 @@ func desktop(app=-1,message=""):
 	w.txt(29,592,214,47,link,16,MINT if online() else w.GOLD,true)
 	if app<0:
 		w.txt(300,399,767,85,"Рабочий стол",42,Color.WHITE,true)
-		w.txt(302,475,821,72,"Windows 11    /    %s    /    %d ГБ DDR5" % ["Radeon "+w.entry(1).graphics if rear.onboard() else w.entry(w.GPU).short,w.modules.capacity()],20,Color.WHITE)
+		w.txt(302,475,821,72,"Windows 11    /    %s    /    %d ГБ DDR5" % [w.Catalog.video(w.entry(1)) if rear.onboard() else w.entry(w.GPU).short,w.modules.capacity()],20,Color.WHITE)
 		note.text = "Открой драйверы и центр обновления. Переключайся между приложениями слева."
 	else:
 		w.panel(267,36,977,588,w.SHELL)
 		w.txt(300,60,725,56,APPS[app],27,Color.WHITE,true)
 		action(1081,57,132,"Закрыть",desktop)
-		w.panel(298,120,915,1,Color("425767"))
+		w.panel(298,120,915,1,Color("414b47"))
 		match app:
 			0: files()
 			1: downloads(0)
@@ -225,13 +228,33 @@ func free_space():
 	# Simplified capacity after formatting, Windows and utilities.
 	return int(w.entry(w.SSD).gb*.931)-41-60*int(data.packages[7]>0)-85*int(data.packages[8]>0)
 
+func uses_uhd(i):
+	return i==1 and w.intel() and (rear.onboard() or not w.radeon_card())
+
+func package_state(i):
+	return data.uhd if uses_uhd(i) else data.packages[i]
+
+func set_package(i,state):
+	if uses_uhd(i):
+		data.uhd = state
+	else:
+		data.packages[i] = state
+
+func package_info(i):
+	if w.intel():
+		if i==0:
+			return ["Чипсет B760","intel.com"]
+		if uses_uhd(i):
+			return ["Графика Intel UHD","intel.com"]
+	return PACKAGES[i]
+
 func downloads(start):
 	w.txt(302,144,904,47,"Игровая библиотека    /    Свободно %d ГБ"%free_space() if start==6 else "Выбери сайт производителя, затем установи загруженный пакет.",17,w.PALE)
 	for j in 3:
 		var i = start+j
 		var y = 195+j*93
-		var state = data.packages[i]
-		var item = PACKAGES[i]
+		var state = package_state(i)
+		var item = package_info(i)
 		w.panel(300,y,912,81,DARK)
 		w.txt(320,y+10,380,36,item[0],19,Color.WHITE,true)
 		w.txt(321,y+44,365,30,item[1],15,MINT)
@@ -242,7 +265,7 @@ func downloads(start):
 	if start==0:
 		w.txt(303,489,886,50,"Реклама     /     driver-fast.example     ·     «Все драйверы за один клик»",16,w.GOLD)
 		action(303,534,290,"Открыть предложение",warning)
-		note.text = "Для платы нужен чипсет B650. Драйвер графики выбирай по модели видеоустройства."
+		note.text = "Для платы нужен чипсет "+("B760" if w.intel() else "B650")+". Драйвер графики выбирай по модели видеоустройства."
 	elif start==6:
 		w.txt(303,493,886,85,"Установи и запусти клиент Steam, затем выбери игру. Запуск имитирует нагрузку на сборку. Игровые файлы на настоящий ПК не скачиваются.",17,w.PALE)
 	else:
@@ -256,31 +279,31 @@ func package(i):
 	if i==6 and data.packages[i]==2 and (data.packages[7]>0 or data.packages[8]>0):
 		note.text = "Сначала удали игры и их загруженные пакеты из библиотеки."
 		return
-	match data.packages[i]:
+	match package_state(i):
 		0:
 			if not online():
 				note.text = "Подключи Ethernet или включи Wi-Fi в центре обновления." if w.entry(0).wifi else "Подключи Ethernet в разделе «Периферия»."
 				return
-			data.packages[i] = 1
+			set_package(i,1)
 		1:
-			if i==1 and w.entry(1).graphics=="" and not w.radeon_card():
-				note.text = "У процессора нет встроенной графики Radeon. Выбери драйвер видеокарты."
+			if i==1 and w.entry(1).graphics=="" and (uses_uhd(i) or not w.radeon_card()):
+				note.text = "У процессора нет встроенной графики. Выбери драйвер видеокарты."
 				return
 			if i==2 and (not w.mounted[w.GPU] or w.radeon_card()):
-				note.text = "Установщик NVIDIA не нашёл GeForce. Для графики AMD выбери пакет Radeon."
+				note.text = "Установщик NVIDIA не нашёл GeForce. Проверь модель графического устройства."
 				return
-			data.packages[i] = 2
+			set_package(i,2)
 		2:
 			if i>=3 and running[i-3]:
 				note.text = "Программа открыта. Заверши процесс в диспетчере задач."
 				return
-			data.packages[i] = 0
+			set_package(i,0)
 	w.save_game()
-	desktop(page,PACKAGES[i][0]+"    /    "+["Пакет удалён","Загрузка завершена. Теперь запусти установку.","Установка завершена"][data.packages[i]])
+	desktop(page,package_info(i)[0]+"    /    "+["Пакет удалён","Загрузка завершена. Теперь запусти установку.","Установка завершена"][package_state(i)])
 
 func warning():
 	desktop(1)
-	w.panel(267,36,977,588,Color("081423f4"))
+	w.panel(267,36,977,588,Color("121414fa"))
 	w.txt(342,135,782,64,"Неизвестный издатель",29,w.GOLD,true)
 	w.txt(344,233,770,119,"driver-fast.example предлагает запустить файл Drivers_All.exe. Это адрес из рекламы. Как поступишь?",21,Color.WHITE)
 	action(345,412,306,"Запустить файл",block)
@@ -324,7 +347,7 @@ func launch(index):
 	if index>=4 and not running[3]:
 		note.text = "Для запуска игры нужен работающий Steam."
 		return
-	if index in [2,4,5] and data.packages[graphics_driver()]!=2:
+	if index in [2,4,5] and package_state(graphics_driver())!=2:
 		note.text = "В симуляторе для 3D нужен драйвер активной графики. Открой «Драйверы»."
 		return
 	if index in [2,4,5]:

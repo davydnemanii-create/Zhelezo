@@ -163,9 +163,11 @@ func open_view(detail=false):
 	message = w.txt(848,546,402,98 if front else 150,"",18 if w.options.large else 16,w.PALE)
 	message.visible = not w.projects.exam()
 	message.add_theme_constant_override("line_spacing",0)
-	w.panel(848,529,401,1,Color("405565"))
-	w.panel(0,665,818,55,Color("11212af5"))
-	w.txt(16,681,321,36,"ПКМ   Обзор    Колесо   Зум    F   Сброс",14,w.PALE)
+	w.panel(848,529,401,1,Color("414b47"))
+	w.panel(0,665,818,55,Color("121414fa"))
+	w.txt(16,681,148,36,"ПКМ / Зум / F",14,w.PALE)
+	if w.mounted[0]:
+		w.btn(154,670,166,"Охлаждение",w.cooling.open)
 	w.btn(330,670,142,"Периферия",w.rear.open,true)
 	if w.mounted[0]:
 		w.btn(482,670,154,"Память",w.modules.open.bind(w.RAM))
@@ -184,7 +186,7 @@ func open_view(detail=false):
 			row.add_theme_constant_override("h_separation",4)
 			row.size.y = 54
 			row.set_meta("cable",i)
-			var status = w.txt(1109,y+15,126,34,"",15,Color("89e7ce"),true)
+			var status = w.txt(1109,y+15,126,34,"",15,Color("74eabb"),true)
 			status.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 			status.set_meta("state",i)
 		message.text = "Перетащи кабель к разъёму или выбери их по очереди. Нажми на подключённый кабель, чтобы снять его."
@@ -262,7 +264,7 @@ func refresh():
 			if i in [6,8]:
 				var inverted = reverse if selection==i else flipped[0 if i==6 else 1]
 				child.text = PLUGS[i]+("     −   +" if inverted else "     +   −")
-			child.modulate = Color("87f1d1") if connected[i] else Color.WHITE
+			child.modulate = Color("74eabb") if connected[i] else Color.WHITE
 	board.queue_redraw()
 
 func pin(i):
@@ -281,10 +283,10 @@ func draw_guides():
 		if not Rect2(0,0,818,663).has_point(p):
 			continue
 		var a = anchor(i)
-		var color = Color("8ceacf") if connected[i] else (w.GOLD if selection==i and w.speak else Color.WHITE)
+		var color = Color("74eabb") if connected[i] else (w.GOLD if selection==i and w.speak else Color.WHITE)
 		board.draw_line(p,a,color,1.7,true)
 		board.draw_circle(p,8,color,false,2,true)
-		board.draw_rect(Rect2(a-Vector2(55,14),Vector2(110,28)),Color("11212af5"))
+		board.draw_rect(Rect2(a-Vector2(55,14),Vector2(110,28)),Color("121414fa"))
 		board.draw_string(ThemeDB.fallback_font,a+Vector2(-54,5),PORTS[i],HORIZONTAL_ALIGNMENT_CENTER,108,15,color)
 
 func _process(_dt):

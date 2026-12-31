@@ -19,7 +19,7 @@ const PORTS = ["HDMI платы","HDMI карты","HDMI IN","USB 1","USB 2","US
 const NAMES = ["HDMI   /   конец A","HDMI   /   конец B","Клавиатура","Мышь","Сеть   /   Ethernet","Питание   /   к БП","Вилка компьютера","Вилка монитора","Загрузочная флешка"]
 const MESHES = ["HDMI","HDMI","USB","USB","LAN","IEC","Plug","Plug","Stick"]
 const SWITCHES = ["Switch","Filter","Screen"]
-const MINT = Color("85e8cf")
+const MINT = Color("74eabb")
 const GUIDE = "Выбери штекер и нажми на разъём или перетащи его. Нажми на занятый порт, чтобы вынуть кабель."
 var w
 var kit = preload("res://rear.glb").instantiate()
@@ -164,9 +164,9 @@ func open(note=""):
 		var status = w.txt(1077,y+10,156,28,"",15,MINT,true)
 		status.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 		labels.append(status)
-	w.panel(846,556,406,1,Color("435563"))
+	w.panel(846,556,406,1,Color("414b47"))
 	message = w.txt(846,572,406,127,GUIDE if note=="" else note,17 if w.options.large else 16,w.PALE)
-	w.panel(0,648,818,72,Color("11212afa"))
+	w.panel(0,648,818,72,Color("121414fa"))
 	w.btn(16,663,155,"В корпус",inside)
 	tip = w.txt(193,661,366,55,"",16,w.PALE)
 	w.btn(570,663,229,"Включить ПК",power,true)
@@ -192,7 +192,7 @@ func inside():
 	w.inside.open_view()
 
 # Sweep a circular cross-section along the slack cable. Rebuild only on a connection change.
-func wire(a,b,r,tint,bend):
+func wire(a,b,r,tint,bend,parent=lines):
 	var mesh = SurfaceTool.new()
 	mesh.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var mid = (a+b)*.5+Vector3.UP*65+bend
@@ -219,7 +219,7 @@ func wire(a,b,r,tint,bend):
 	mat.albedo_color = tint
 	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
 	cable.material_override = mat
-	lines.add_child(cable)
+	parent.add_child(cable)
 
 func end_at(i,park):
 	return local_point(ports[i])+Vector3.UP*31 if ports[i]>=0 else park
@@ -258,7 +258,7 @@ func sync():
 			plugs[i].position = local_point(p)*.001
 		labels[i].text = PORTS[p] if p>=0 else ("В руке" if selected==i else "—")
 		labels[i].add_theme_color_override("font_color",w.GOLD if selected==i or (p==BOARD_HDMI and available(GPU_HDMI)) else MINT)
-		rows[i].modulate = Color.WHITE if selected in [-1,i] or p>=0 else Color("acbfc8")
+		rows[i].modulate = Color.WHITE if selected in [-1,i] or p>=0 else Color("c1ccc7")
 	summary.text = "БП   %s      ·      Фильтр   %s      ·      Монитор   %s" % ["I" if switches[0] else "O","I" if switches[1] else "O","I" if switches[2] else "O"]
 	cables()
 	refresh_tip()
@@ -288,14 +288,14 @@ func draw_ports():
 		if p>=PSU:
 			var enabled = switches[p-PSU]
 			var dot = pos+Vector2(0,clampf(12600./zoom,22,40)+17)
-			w.layer.draw_circle(dot,12,Color("11212a"))
+			w.layer.draw_circle(dot,12,Color("111414"))
 			w.layer.draw_string(ThemeDB.fallback_font,dot+Vector2(-10,5),"I" if enabled else "O",HORIZONTAL_ALIGNMENT_CENTER,20,15,MINT if enabled else w.GOLD)
 		if hover==p or (selected>=0 and w.speak and fits(selected,p)) or p>=PSU:
 			var color = w.GOLD if hover==p else MINT
 			if selected>=0 and (not fits(selected,p) or p in ports):
 				color = Color("ff9173")
 			var radius = clampf((6800. if p<INLET else 11000.)/zoom,12,40)
-			w.layer.draw_arc(pos,radius,0,TAU,48,Color("081622"),4,true)
+			w.layer.draw_arc(pos,radius,0,TAU,48,Color("111414"),4,true)
 			w.layer.draw_arc(pos,radius,0,TAU,48,color,1.8,true)
 
 func locate(point):
@@ -348,7 +348,7 @@ func connect_at(p):
 			if i in [VIDEO,DISPLAY] and ports[VIDEO]>=0 and ports[DISPLAY]>=0 and MON_HDMI not in ports:
 				message.text = "Оба конца HDMI в компьютере. Вход монитора остался свободным."
 			elif p==BOARD_HDMI and available(GPU_HDMI):
-				message.text += " Сигнал пойдёт со встроенной графики Ryzen. Для вывода через видеокарту переставь HDMI в разъём ниже."
+				message.text += " Сигнал пойдёт со встроенной графики процессора. Для вывода через видеокарту переставь HDMI в разъём ниже."
 			w.save_game()
 			sync()
 			if not w.options.reduced:
