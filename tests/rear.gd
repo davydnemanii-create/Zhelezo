@@ -108,6 +108,13 @@ func exercise_system():
 	os_pc.package(5)
 	os_pc.package(5)
 	os_pc.launch(2)
+	check(w.mode=="rear" and "защита" in r.message.text,"GPU load overload shuts down the virtual system")
+	w.watts = 650
+	w.choices[3] = 1
+	r.power()
+	bios._process(7.)
+	os_pc.desktop(3)
+	os_pc.launch(2)
 	check(os_pc.running[2],"Launch Blender")
 	await snap("tasks")
 	os_pc.desktop(3)
@@ -133,12 +140,86 @@ func exercise_system():
 	check(w.restore(2) and os_pc.data.file=="Мой первый ПК" and os_pc.data.packages[2]==2 and os_pc.data.update==3,"Restore virtual OS")
 	w.save_enabled = false
 
+func projects():
+	var jobs = w.projects
+	check(jobs.unlocked,"Desktop unlocks orders")
+	var old = JSON.parse_string(JSON.stringify(r.snapshot()))
+	old.system.packages.resize(6)
+	check(r.valid_save(old),"Read older Windows app list")
+	r.restore(old)
+	check(bios.system.data.packages.size()==9,"Upgrade Windows app list")
+	w.save_enabled = true
+	w.desk()
+	jobs.show_list(2)
+	await snap("builds")
+	jobs.switch_to(2,true)
+	check(jobs.active==2 and w.balance()==1800 and not w.mounted[0],"Clean gaming project")
+	w.buy(w.CASE)
+	w.save_game(jobs.SHELF+2)
+	jobs.show_list(1)
+	jobs.switch_to(1,true)
+	check(jobs.active==1 and w.balance()==900 and not w.mounted[0],"Office budget")
+	jobs.show_list(2)
+	jobs.switch_to(2)
+	check(jobs.active==2 and w.balance()==1745,"Resume project")
+	jobs.show_list(3)
+	jobs.switch_to(3,true)
+	check(jobs.exam() and not w.speak and w.bench.exam,"Independent exam")
+	jobs.show_list()
+	jobs.review()
+	check("Проверь темы" in jobs.report.text,"Feedback for unfinished build")
+	await snap("exam")
+	jobs.show_list(0)
+	jobs.switch_to(0)
+	check(w.mounted[w.GPU] and bios.system.data.step==4,"Original desktop restored")
+	jobs.set_active(5)
+	w.choices[w.GPU] = 1
+	w.watts = 650
+	w.choices[3] = 1
+	w.inside.connected[4] = true
+	bios.system.data.packages[5] = 2
+	check(jobs.issues().is_empty(),"Valid 3D workstation")
+	jobs.show_list()
+	jobs.review()
+	jobs.review()
+	check(jobs.earned()==240,"Order paid once")
+	await snap("paid")
+	jobs.style()
+	check(jobs.palette==1,"Reward unlocks mat colour")
+	jobs.set_active(6)
+	w.choices[w.GPU] = 0
+	check("Dota 2" in jobs.issues(),"Cannot deliver without requested game")
+	var os_pc = bios.system
+	bios.start()
+	bios._process(7.)
+	os_pc.desktop(5)
+	os_pc.package(7)
+	check(os_pc.data.packages[7]==0,"Steam required")
+	os_pc.package(6)
+	os_pc.package(6)
+	os_pc.launch(3)
+	os_pc.package(7)
+	os_pc.package(7)
+	check(jobs.issues().is_empty(),"Dota 2 order")
+	await snap("library")
+	os_pc.launch(4)
+	os_pc.finish(3)
+	check(os_pc.running[3] and os_pc.running[4],"Client stays while game is running")
+	os_pc.finish(4)
+	os_pc.finish(3)
+	w.desk()
+	jobs.set_active(4)
+	check("Цвет корпуса" in jobs.issues(),"Wrong case for client")
+	jobs.set_active(0)
+	w.save_enabled = false
+
 func start():
 	w = preload("res://workshop.tscn").instantiate()
 	root.add_child(w)
 	await process_frame
 	w.save_path = "user://rear-test.json"
 	w.options.reduced = true
+	check(not w.projects.unlocked,"Orders initially locked")
 	r = w.rear
 	bios = r.bios
 	w.placed.fill(w.LOOSE)
@@ -261,6 +342,10 @@ func start():
 	key(KEY_ESCAPE)
 	check(bios.phase==bios.SYSTEM,"USB boot")
 	await exercise_system()
+	# Back up the free project before switching to the test profiles.
+	w.save_enabled = true
+	w.save_game(w.projects.SHELF)
+	await projects()
 	w.desk()
 	w.refund_gpu()
 	check(r.ports[r.DISPLAY]==-1,"Card removal")

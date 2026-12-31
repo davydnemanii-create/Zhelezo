@@ -9,10 +9,13 @@ const PACKAGES = [
 	["GeForce RTX","nvidia.com","https://www.nvidia.com/en-us/drivers/"],
 	["LibreOffice","libreoffice.org","https://www.libreoffice.org/get-help/system-requirements/"],
 	["VLC","videolan.org","https://www.videolan.org/vlc/download-windows.html"],
-	["Blender","blender.org","https://www.blender.org/download/requirements/"]
+	["Blender","blender.org","https://www.blender.org/download/requirements/"],
+	["Steam","store.steampowered.com","https://store.steampowered.com/about/download.asp"],
+	["Dota 2","Библиотека Steam   /   60 ГБ","https://store.steampowered.com/app/570/Dota_2/"],
+	["Counter-Strike 2","Библиотека Steam   /   85 ГБ","https://store.steampowered.com/app/730/CounterStrike2/"]
 ]
-const APPS = ["Проводник","Драйверы","Обновления","Программы","Диспетчер задач"]
-const ACCENTS = ["ffc16a","6cd5ff","67ebc9","b1bef9","fb9e91"]
+const APPS = ["Проводник","Драйверы","Обновления","Программы","Диспетчер задач","Steam и игры"]
+const ACCENTS = ["ffc16a","6cd5ff","67ebc9","b1bef9","fb9e91","74c9f0"]
 const MINT = Color("85e8cf")
 const PANEL = Color("142332")
 const DARK = Color("0b1826")
@@ -22,7 +25,7 @@ var w
 var bios
 var rear
 var data = {}
-var running = [false,false,false]
+var running = [false,false,false,false,false,false]
 var page = -1
 var note: Label
 var selected = -1
@@ -40,19 +43,21 @@ func setup(game,firmware):
 	restore({})
 
 func restore(saved):
-	data = {"step":0,"update":0,"packages":[0,0,0,0,0,0],"folder":false,"file":"","backup":"","trash":"","blocked":false}
+	data = {"step":0,"update":0,"packages":[0,0,0,0,0,0,0,0,0],"folder":false,"file":"","backup":"","trash":"","blocked":false}
 	if not saved.is_empty():
 		data = saved.duplicate(true)
 		data.step = int(saved.step)
 		data.update = int(saved.update)
-		for i in PACKAGES.size():
+		for i in saved.packages.size():
 			data.packages[i] = int(saved.packages[i])
+		while data.packages.size()<PACKAGES.size():
+			data.packages.append(0)
 	stop()
 
 func valid_save(d):
 	if not d is Dictionary or d.get("step") not in [0.,1.,2.,3.,4.] or d.get("update") not in [0.,1.,2.,3.]:
 		return false
-	if not d.get("packages") is Array or d.packages.size()!=PACKAGES.size():
+	if not d.get("packages") is Array or d.packages.size() not in [6,PACKAGES.size()]:
 		return false
 	for state in d.packages:
 		if state not in [0.,1.,2.]:
@@ -103,6 +108,7 @@ func boot(from_usb):
 	if from_usb:
 		installer()
 	else:
+		w.projects.desktop_reached()
 		if data.update==REBOOT:
 			data.update = 3
 			w.save_game()
@@ -203,6 +209,7 @@ func desktop(app=-1,message=""):
 			2: updates()
 			3: downloads(3)
 			4: tasks()
+			5: downloads(6)
 	if message!="":
 		note.text = message
 	if not bios.mouse():
@@ -210,8 +217,12 @@ func desktop(app=-1,message=""):
 	if not bios.mouse() and not bios.keyboard():
 		note.text = "Устройства ввода не подключены. Выключи ПК и подключи клавиатуру или мышь."
 
+func free_space():
+	# Simplified capacity after formatting, Windows and utilities.
+	return 890-60*int(data.packages[7]>0)-85*int(data.packages[8]>0)
+
 func downloads(start):
-	w.txt(302,144,904,47,"Выбери сайт производителя, затем установи загруженный пакет.",17,w.PALE)
+	w.txt(302,144,904,47,"Игровая библиотека    /    Свободно %d ГБ"%free_space() if start==6 else "Выбери сайт производителя, затем установи загруженный пакет.",17,w.PALE)
 	for j in 3:
 		var i = start+j
 		var y = 195+j*93
@@ -228,11 +239,19 @@ func downloads(start):
 		w.txt(303,489,886,50,"Реклама     /     driver-fast.example     ·     «Все драйверы за один клик»",16,w.GOLD)
 		action(303,534,290,"Открыть предложение",warning)
 		note.text = "Для платы нужен чипсет B650. Драйвер графики выбирай по модели видеоустройства."
+	elif start==6:
+		w.txt(303,493,886,85,"Установи и запусти клиент Steam, затем выбери игру. Запуск имитирует нагрузку на сборку. Игровые файлы на настоящий ПК не скачиваются.",17,w.PALE)
 	else:
 		w.txt(303,502,877,75,"Запущенные приложения видны в диспетчере задач. Перед удалением программы заверши её процесс.",17,w.PALE)
 		note.text = "Игровые загрузки не используют интернет и не устанавливают файлы на твой компьютер."
 
 func package(i):
+	if i>=7 and data.packages[i]!=2 and not running[3]:
+		note.text = "Сначала установи и запусти клиент Steam."
+		return
+	if i==6 and data.packages[i]==2 and (data.packages[7]>0 or data.packages[8]>0):
+		note.text = "Сначала удали игры и их загруженные пакеты из библиотеки."
+		return
 	match data.packages[i]:
 		0:
 			if not online():
@@ -285,33 +304,51 @@ func update_system():
 func launch(index):
 	if data.packages[index+3]!=2:
 		return
-	if index==2 and data.packages[1 if rear.onboard() else 2]!=2:
+	if index>=4 and not running[3]:
+		note.text = "Для запуска игры нужен работающий Steam."
+		return
+	if index in [2,4,5] and data.packages[1 if rear.onboard() else 2]!=2:
 		note.text = "В симуляторе для 3D нужен драйвер активной графики. Открой «Драйверы»."
+		return
+	if index in [2,4,5]:
+		var demand = 250+w.entry(w.GPU).draw if w.mounted[w.GPU] else 240
+		var problem = w.fault(demand)
+		if problem!="":
+			rear.open(problem)
+			return
+	if index==3:
+		running[index] = true
+		desktop(5,"Клиент Steam запущен. Можно установить игры.")
 		return
 	running[index] = true
 	desktop(4,PACKAGES[index+3][0]+" запущен. Нагрузка и температуры условные.")
 
 func finish(index):
+	if index==3 and (running[4] or running[5]):
+		note.text = "Сначала закрой запущенные игры."
+		return
 	running[index] = false
 	desktop(4,"Процесс завершён. Теперь приложение можно удалить.")
 
 func tasks():
 	var cpu = 4
 	var memory = 3.
-	for i in 3:
+	for i in running.size():
 		if running[i]:
-			cpu += [6,10,73][i]
-			memory += [1.,.5,6.][i]
-	w.txt(302,150,890,60,"ЦП   %d %%      ·      Память   %.1f / %d ГБ      ·      ЦП   %d °C" % [cpu,memory,w.modules.slots.count(w.modules.SEATED)*16,34+int(cpu*.48)],22,MINT,true)
-	for i in 3:
-		var y = 230+i*74
-		w.panel(300,y,912,64,DARK)
-		w.txt(318,y+16,325,40,PACKAGES[i+3][0],18,Color.WHITE,true)
-		w.txt(694,y+18,240,38,"Работает" if running[i] else "Не запущено",17,w.PALE)
+			cpu += [6,10,73,3,36,49][i]
+			memory += [1.,.5,6.,.5,4.,8.][i]
+	cpu = mini(cpu,100)
+	var capacity = w.modules.slots.count(w.modules.SEATED)*16
+	w.txt(302,150,890,60,"ЦП   %d %%      ·      Память   %.1f / %d ГБ      ·      ЦП   %d °C" % [cpu,minf(memory,capacity),capacity,34+int(cpu*.48)],22,MINT,true)
+	for i in running.size():
+		var y = 204+i*52
+		w.panel(300,y,912,48,DARK)
+		w.txt(318,y+10,325,40,PACKAGES[i+3][0],18,Color.WHITE,true)
+		w.txt(694,y+10,240,38,"Работает" if running[i] else "Не запущено",17,w.PALE)
 		if running[i]:
-			action(967,y+11,222,"Завершить задачу",finish.bind(i))
-	w.txt(302,486,871,94,w.modules.drive_status()+"\nЗащита    /    "+("Заблокирован файл неизвестного издателя" if data.blocked else "Предупреждений нет"),16,w.PALE)
-	note.text = "Учебная нагрузка. Показания рассчитаны для этой сборки."
+			action(967,y+3,222,"Завершить задачу",finish.bind(i))
+	w.txt(302,529,871,80,w.modules.drive_status()+"\nЗащита    /    "+("Заблокирован файл неизвестного издателя" if data.blocked else "Предупреждений нет"),16,w.PALE)
+	note.text = "Учебная нагрузка. Показания рассчитаны для этой сборки." if memory<=capacity else "Оперативная память заполнена. Закрой лишние программы."
 
 func files():
 	w.txt(301,144,895,47,"Этот компьютер    /    C    /    Документы"+("    /    Проекты" if folder_open else ""),18,MINT,true)

@@ -258,6 +258,7 @@ func change(note=""):
 	refresh(note)
 
 func refresh(note=""):
+	advice.visible = not w.projects.exam()
 	w.layer.queue_redraw()
 	if ram:
 		strip.text = "Защёлкнуто   /   %d из 2" % slots.count(SEATED)
@@ -332,6 +333,8 @@ func target(i):
 	return screen(slot_pos(i)+Vector3.UP*42) if slots[i]==LOOSE else screen(slot_pos(i))
 
 func mark(p,color,r=10.):
+	if w.projects.exam():
+		return
 	w.layer.draw_circle(p,r+2,Color("10212bbe"))
 	w.layer.draw_arc(p,r,0,TAU,32,color,2.,true)
 	w.layer.draw_circle(p,2.5,color)

@@ -80,6 +80,7 @@ var transition := CanvasLayer.new()
 const Vintik = preload("res://vintik.gd")
 var options = preload("res://options.gd").new()
 var inside = preload("res://case_view.gd").new()
+var projects = preload("res://projects.gd").new()
 var rear = preload("res://rear.gd").new()
 var modules = preload("res://modules.gd").new()
 var monitor_move: Tween
@@ -101,6 +102,8 @@ func _ready():
 	add_child(modules)
 	modules.setup(self)
 	setup_room()
+	add_child(projects)
+	projects.setup(self)
 	add_child(options)
 	options.setup(self)
 	room.add_child(inside)
@@ -236,7 +239,7 @@ func fits(v):
 	return Catalog.entry(GPU,v).length<=entry(CASE).limit
 
 func balance():
-	var amount := BUDGET
+	var amount = int(projects.assignment().budget)
 	for i in TITLE.size():
 		if placed[i]!=SHOP:
 			amount -= price(i)
@@ -282,6 +285,7 @@ func save_game(slot=0):
 	data.balance = balance()
 	data.modules = modules.snapshot()
 	data.rear = rear.snapshot()
+	data.project = projects.snapshot()
 	data.power = inside.connected
 	data.polarity = inside.flipped
 	var path = slot_path(slot)
@@ -325,6 +329,10 @@ func read_save(slot):
 	for value in numbers:
 		if typeof(value) not in [TYPE_INT,TYPE_FLOAT] or not is_finite(value):
 			return {}
+	if data.has("project") and not projects.valid(data.project):
+		return {}
+	if slot>=projects.SHELF and (not data.has("project") or int(data.project.active)!=slot-projects.SHELF):
+		return {}
 	if data.has("rear") and not rear.valid_save(data.rear):
 		return {}
 	if count==TITLE.size() and not modules.valid_save(data.get("modules")):
@@ -372,6 +380,7 @@ func restore(slot=0):
 	prep = clampi(int(data.get("prep",0)),0,2)
 	bench.prepared = prep
 	speak = bool(data.get("hints",true))
+	projects.restore(data.get("project",{}))
 	bench.turns = int(data.get("turns",1))%4
 	bench.last = clampi(int(data.get("last",-1)),-1,1)
 	for i in 2:
@@ -443,7 +452,9 @@ func desk():
 	btn(135,657,146,"Магазин",approach_monitor,true).icon = preload("res://icons/shop.svg")
 	btn(293,657,156,"Посылки  %d" % placed.count(TRAY),collect).icon = preload("res://icons/parcel.svg")
 	panel(468,655,1,46,Color("354854"))
+	btn(563,0,248,"Сборки и заказы",projects.show_list)
 	var ask = btn(488,657,124,"Винтик",chat)
+	ask.disabled = projects.exam()
 	ask.icon = preload("res://icons/bot.svg")
 	ask.tooltip_text = "Задать вопрос Винтику"
 	bubble = txt(628,640,337,79,"",17 if options.large else 15,PALE)
@@ -745,6 +756,9 @@ func apply_slot(action,slot):
 	if action=="save":
 		saves("Сборка сохранена в ячейке %d." % slot if save_game(slot) else "Не удалось записать файл. Проверь свободное место.")
 		return
+	if not save_game(projects.SHELF+projects.active):
+		saves("Не удалось сохранить текущий проект. Проверь свободное место.")
+		return
 	if action=="new":
 		clear_work()
 	elif not restore(slot):
@@ -761,6 +775,7 @@ func clear_work():
 	working = false
 	inside.restore([])
 	speak = true
+	projects.set_active(0)
 	arrival.fill(0.)
 	spots = DEFAULT_SPOTS.duplicate()
 	bench.prepared = 0
@@ -859,22 +874,26 @@ func show_product(i,v=-1):
 			var option = Catalog.entry(i,k)
 			btn(28+k*300,637,281,option.short+"   /   $%d" % option.price,show_product.bind(i,k),k==viewing)
 	txt(673,96,581,48,item.name,25,Color.WHITE,true)
-	txt(673,147,558,28,"ВИНТИК    /    Зачем это нужно",16,GOLD,true)
+	txt(673,147,558,28,"Характеристики" if projects.exam() else "ВИНТИК    /    Зачем это нужно",16,GOLD,true)
 	var y = 182
 	for row in Catalog.notes(i,item):
 		panel(673,y,570,1,Color("394650"))
 		txt(673,y+7,232,27,row[0],17,Color.WHITE,true)
 		var val = txt(900,y+7,343,27,row[1],17,Color("88e6d2"),true)
 		val.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-		panel(673,y+36,3,34,GOLD)
-		txt(686,y+31,557,49,row[2],15,PALE)
+		if not projects.exam():
+			panel(673,y+36,3,34,GOLD)
+			txt(686,y+31,557,49,row[2],15,PALE)
 		y += 81
 	var notice = "Заказ доставят в мастерскую." if placed[i]==SHOP else "Твой выбор · "+product_name(i)+"   /   "+status(i)
-	if i==GPU and placed[CASE]!=SHOP:
+	if i==GPU and placed[CASE]!=SHOP and not projects.exam():
 		notice = "В корпусе есть запас %d мм." % (entry(CASE).limit-item.length) if fits(viewing) else "Не войдёт! Карта длиннее на %d мм." % (item.length-entry(CASE).limit)
 	if i!=CASE and placed[CASE]==SHOP:
 		notice = "Сначала выбери корпус для сборки."
 		btn(673,640,570,"Выбрать корпус",show_product.bind(CASE),true)
+	elif placed[i]==SHOP and item.price>balance():
+		notice = "Не хватает $%d. Проверь бюджет или верни видеокарту." % (item.price-balance())
+		btn(673,640,570,"К столу",desk)
 	elif placed[i]==SHOP:
 		btn(673,640,570,"Заказать за $%d" % item.price,buy.bind(i,viewing),true)
 	elif i==GPU:
@@ -1095,7 +1114,7 @@ func guidance():
 
 func refresh_message():
 	if mode=="desk":
-		bubble.text = message if tick<until else (guidance() if speak else "Винтик рядом. Подсказки по запросу.")
+		bubble.text = projects.assignment().name+"   /   Без Винтика" if projects.exam() else (message if tick<until else (guidance() if speak else "Винтик рядом. Подсказки по запросу."))
 
 func table_point(p):
 	var world = Plane(Vector3.UP,6).intersects_ray(camera.project_ray_origin(p),camera.project_ray_normal(p))
@@ -1149,7 +1168,7 @@ func show_drop(p):
 	drop_guide.show()
 
 func pick(p):
-	if p.y>=TOOLBAR_Y:
+	if p.y>=TOOLBAR_Y or Rect2(563,0,248,42).has_point(p):
 		return -1
 	for i in [CASE,RAM,SSD,3,2,1,GPU,0]:
 		if installed(i) or placed[i]<TRAY:
@@ -1233,7 +1252,7 @@ func _input(e):
 			close_chat()
 		elif mode=="confirm":
 			saves()
-		elif mode in ["shop","saves","test","inspect","monitor","modules"] or (mode=="bench" and bench.drag==""):
+		elif mode in ["shop","saves","test","inspect","monitor","modules","projects"] or (mode=="bench" and bench.drag==""):
 			back()
 		elif dragging>=0:
 			dragging = -1
@@ -1443,6 +1462,8 @@ func refund():
 	say("Вернул $%d. Теперь можно заказать другой блок." % price(3))
 
 func chat():
+	if projects.exam():
+		return
 	if bench.blocked or dragging!=-1 or (mode=="test" and testing):
 		return
 	previous_mode = mode

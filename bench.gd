@@ -6,6 +6,8 @@ signal ask
 var stocked := [true,true,true]
 var prepared := 0
 var hints := true
+var exam := false
+var ask_button: Button
 var paused := false
 var missing := -1
 var skip_confirm := false
@@ -196,7 +198,7 @@ func setup_hud():
 	focus_button = button_at(742,663,124,"К детали",reset_camera)
 	button_at(1114,24,134,"К столу",func(): leave.emit())
 	hints_button = button_at(1101,96,147,"Скрыть советы",toggle_hints)
-	button_at(544,663,184,"Спросить Винтика",ask.emit)
+	ask_button = button_at(544,663,184,"Спросить Винтика",ask.emit)
 
 func toggle_hints():
 	hints = not hints
@@ -204,10 +206,13 @@ func toggle_hints():
 	changed.emit()
 
 func refresh_hints():
+	hints_button.disabled = exam
+	ask_button.disabled = exam
+	feedback.visible = not exam
 	hints_button.text = "Скрыть советы" if hints else "Подсказать"
 	if missing<0:
 		heading.text = lesson.steps[step][0] if hints or step>=13 else lesson.parts[1 if step<6 else 2]
-	copy.visible = hints or missing>=0
+	copy.visible = hints or (missing>=0 and not exam)
 	tip.visible = hints
 	note.visible = hints
 	overlay.queue_redraw()

@@ -55,7 +55,7 @@ func click():
 func choose(field,index):
 	match field:
 		"help":
-			w.speak = index==0
+			w.speak = index==0 and not w.projects.exam()
 			w.bench.hints = w.speak
 			w.save_game()
 		"reduced": reduced = index==1
@@ -89,6 +89,9 @@ func refresh():
 		for k in field[2].size():
 			buttons.append(w.btn(540+width*k,y,width-9,field[2][k],choose.bind(field[0],k),field[3]==k))
 	sample.add_theme_font_size_override("font_size",19 if large else 16)
+	if w.projects.exam():
+		sample.text = "В этом режиме советы Винтика отключены."
+		return
 	sample.text = "Я подскажу, куда подключить кабели." if w.speak else "Нажми на Винтика, когда понадобится подсказка."
 
 func open():

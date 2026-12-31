@@ -161,6 +161,7 @@ func open_view(detail=false):
 	if w.mounted[0]:
 		w.btn(1068,188,185,"К питанию" if front else "Кнопки JFP1",open_view.bind(not front))
 	message = w.txt(848,546,402,98 if front else 150,"",18 if w.options.large else 16,w.PALE)
+	message.visible = not w.projects.exam()
 	message.add_theme_constant_override("line_spacing",0)
 	w.panel(848,529,401,1,Color("405565"))
 	w.panel(0,665,818,55,Color("11212af5"))
