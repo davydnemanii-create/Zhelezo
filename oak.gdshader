@@ -17,9 +17,9 @@ void fragment(){
     p.x += plank*311.;
     float wave = noise(p*vec2(.003,.01));
     p.y += 14.*wave + 2.*noise(p*vec2(.014,.04));
-    float fibers = noise(p*vec2(.014,.53))*.42+noise(p*vec2(.07,1.6))*.28;
-    float rings = sin(p.y*.55+wave*15.)*.06;
+    float fibers = noise(p*vec2(.011,.37))*.31+noise(p*vec2(.07,1.6))*.14;
+    float rings = sin(p.y*.38+wave*15.)*.036;
     float g = fibers + rings + wave*.22+hash(vec2(plank))*.24;
-    ALBEDO = mix(vec3(.094,.043,.02), vec3(.48,.23,.091), g);
+    ALBEDO = mix(vec3(.056,.025,.015), vec3(.29,.13,.066), g);
     ROUGHNESS = .53+fibers*.25;
 }

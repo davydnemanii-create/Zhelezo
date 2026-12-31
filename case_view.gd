@@ -39,12 +39,12 @@ func target(i):
 	if i<3:
 		var local = [Vector3(111,13,-2),Vector3(-74,13,-82),Vector3(-57,13,-82)][i]
 		return w.mount_point(0)+local*w.SCALE
-	return w.mount_point(w.GPU)+Vector3(14,[60,70][i-3],12)*w.SCALE
+	return w.mount_point(w.GPU)+Vector3(14,w.entry(w.GPU).height*.5,12)*w.SCALE
 
 func available(i):
 	if i<3 or i>=5:
 		return w.mounted[0]
-	return w.mounted[w.GPU] and i==3+w.choices[w.GPU]
+	return w.mounted[w.GPU] and i==3+int(w.entry(w.GPU).plug==16)
 
 func restore(data,polarity=[]):
 	connected.fill(false)
@@ -98,7 +98,7 @@ func fault():
 		return "Чёрный экран. Питание процессора не подключено. Вставь CPU 4 + 4 в CPU_PWR1."
 	if not connected[5]:
 		return "Кнопка корпуса не реагирует. В разделе JFP1 подключи POWER SW к контактам 6 и 8."
-	if w.mounted[w.GPU] and not connected[3+w.choices[w.GPU]]:
+	if w.mounted[w.GPU] and not connected[3+int(w.entry(w.GPU).plug==16)]:
 		return "Нет изображения с видеокарты. Подключи её питание в режиме осмотра."
 	return ""
 

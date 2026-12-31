@@ -43,9 +43,10 @@ func setup(game,firmware):
 	restore({})
 
 func restore(saved):
-	data = {"step":0,"update":0,"packages":[0,0,0,0,0,0,0,0,0],"folder":false,"file":"","backup":"","trash":"","blocked":false}
+	data = {"step":0,"update":0,"packages":[0,0,0,0,0,0,0,0,0],"folder":false,"file":"","backup":"","trash":"","blocked":false,"wifi":false}
 	if not saved.is_empty():
 		data = saved.duplicate(true)
+		data.wifi = saved.get("wifi",false) and w.entry(0).wifi
 		data.step = int(saved.step)
 		data.update = int(saved.update)
 		for i in saved.packages.size():
@@ -65,7 +66,7 @@ func valid_save(d):
 	for key in ["file","backup","trash"]:
 		if not d.get(key) is String or d[key].length()>80:
 			return false
-	return d.get("folder") is bool and d.get("blocked") is bool
+	return d.get("wifi",false) is bool and d.get("folder") is bool and d.get("blocked") is bool
 
 func stop():
 	running.fill(false)
@@ -75,7 +76,7 @@ func stop():
 	folder_open = false
 
 func online():
-	return rear.ports[rear.NETWORK]>=0
+	return rear.ports[rear.NETWORK]>=0 or (w.entry(0).wifi and data.wifi)
 
 func media():
 	return rear.ports[rear.MEDIA]>=0
@@ -127,7 +128,7 @@ func installer(just_finished=false):
 	w.txt(192,166,848,52,"Куда установить систему?",20,w.PALE)
 	var disk = "Диск 0     /     NVMe     ·     Нет накопителя"
 	if bios.has_ssd():
-		disk = "Диск 0     /     Kingston NV3    ·    1 ТБ     /     "+("Системный раздел" if data.step>0 else "Незанятое пространство")
+		disk = "Диск 0     /     " + w.product_name(w.SSD) + "     /     "+("Системный раздел" if data.step>0 else "Незанятое пространство")
 	for i in 2:
 		var label = disk if i==0 else "Диск 1     /     USB    ·    32 ГБ     /     Установочный носитель"
 		var row = action(190,231+i*74,900,label,select_disk.bind(i),selected==i)
@@ -192,11 +193,11 @@ func desktop(app=-1,message=""):
 		icon.size.y = 55
 		icon.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		w.panel(31,y+12,4,31,Color(ACCENTS[i]))
-	var link = "Ethernet подключён" if online() else "Нет сети"
+	var link = "Ethernet подключён" if rear.ports[rear.NETWORK]>=0 else ("Wi-Fi подключён" if online() else "Нет сети")
 	w.txt(29,592,214,47,link,16,MINT if online() else w.GOLD,true)
 	if app<0:
 		w.txt(300,399,767,85,"Рабочий стол",42,Color.WHITE,true)
-		w.txt(302,475,821,72,"Windows 11    /    %s    /    %d ГБ DDR5" % ["Radeon Graphics" if rear.onboard() else w.entry(w.GPU).short,w.modules.slots.count(w.modules.SEATED)*16],20,Color.WHITE)
+		w.txt(302,475,821,72,"Windows 11    /    %s    /    %d ГБ DDR5" % ["Radeon "+w.entry(1).graphics if rear.onboard() else w.entry(w.GPU).short,w.modules.capacity()],20,Color.WHITE)
 		note.text = "Открой драйверы и центр обновления. Переключайся между приложениями слева."
 	else:
 		w.panel(267,36,977,588,w.SHELL)
@@ -219,7 +220,7 @@ func desktop(app=-1,message=""):
 
 func free_space():
 	# Simplified capacity after formatting, Windows and utilities.
-	return 890-60*int(data.packages[7]>0)-85*int(data.packages[8]>0)
+	return int(w.entry(w.SSD).gb*.931)-41-60*int(data.packages[7]>0)-85*int(data.packages[8]>0)
 
 func downloads(start):
 	w.txt(302,144,904,47,"Игровая библиотека    /    Свободно %d ГБ"%free_space() if start==6 else "Выбери сайт производителя, затем установи загруженный пакет.",17,w.PALE)
@@ -255,10 +256,13 @@ func package(i):
 	match data.packages[i]:
 		0:
 			if not online():
-				note.text = "Загрузка не началась. Подключи Ethernet в разделе «Периферия»."
+				note.text = "Подключи Ethernet или включи Wi-Fi в центре обновления." if w.entry(0).wifi else "Подключи Ethernet в разделе «Периферия»."
 				return
 			data.packages[i] = 1
 		1:
+			if i==1 and w.entry(1).graphics=="":
+				note.text = "У процессора нет встроенной графики Radeon. Выбери драйвер видеокарты."
+				return
 			if i==2 and not w.mounted[w.GPU]:
 				note.text = "Установщик NVIDIA не нашёл GeForce. В этой сборке есть встроенная графика Radeon."
 				return
@@ -284,10 +288,20 @@ func block():
 	w.save_game()
 	desktop(1,"Учебная защита остановила неизвестный файл. Проверь домен и издателя перед запуском.")
 
+func toggle_wifi():
+	if w.entry(0).wifi:
+		data.wifi = not data.wifi
+		w.save_game()
+		desktop(2,"Wi-Fi мастерской подключён." if data.wifi else "Wi-Fi отключён.")
+
 func updates():
 	w.txt(302,162,884,53,"Центр обновления Windows",25,Color.WHITE,true)
 	w.txt(302,250,876,102,["Новые обновления ещё не проверялись.","Доступно накопительное обновление Windows 11.","Для завершения установки перезапусти компьютер.","Обновления установлены. Система актуальна."][data.update],21,MINT)
 	action(303,394,367,["Проверить обновления","Скачать и установить","Перезапустить сейчас","Проверить ещё раз"][data.update],update_system,true)
+	if w.entry(0).wifi:
+		action(688,394,490,"Отключить Wi-Fi" if data.wifi else "Подключить Wi-Fi мастерской",toggle_wifi)
+	else:
+		w.txt(688,405,482,50,"На плате нет Wi-Fi. Используй кабель LAN.",17,w.PALE)
 	note.text = "Состояние сети    /    "+("Подключено" if online() else "Кабель отключён")
 
 func update_system():
@@ -295,7 +309,7 @@ func update_system():
 		bios.start()
 		return
 	if not online():
-		note.text = "Нет подключения. Проверь сетевой кабель."
+		note.text = "Нет подключения. Включи Wi-Fi или проверь LAN." if w.entry(0).wifi else "Нет подключения. Проверь сетевой кабель."
 		return
 	data.update = mini(data.update+1,3)
 	w.save_game()
@@ -311,7 +325,7 @@ func launch(index):
 		note.text = "В симуляторе для 3D нужен драйвер активной графики. Открой «Драйверы»."
 		return
 	if index in [2,4,5]:
-		var demand = 250+w.entry(w.GPU).draw if w.mounted[w.GPU] else 240
+		var demand = w.simulated_load()
 		var problem = w.fault(demand)
 		if problem!="":
 			rear.open(problem)
@@ -335,11 +349,11 @@ func tasks():
 	var memory = 3.
 	for i in running.size():
 		if running[i]:
-			cpu += [6,10,73,3,36,49][i]
+			cpu += roundi([6,10,73,3,36,49][i]*6./w.entry(1).cores)
 			memory += [1.,.5,6.,.5,4.,8.][i]
 	cpu = mini(cpu,100)
-	var capacity = w.modules.slots.count(w.modules.SEATED)*16
-	w.txt(302,150,890,60,"ЦП   %d %%      ·      Память   %.1f / %d ГБ      ·      ЦП   %d °C" % [cpu,minf(memory,capacity),capacity,34+int(cpu*.48)],22,MINT,true)
+	var capacity = w.modules.capacity()
+	w.txt(302,150,890,60,"ЦП   %d %%      ·      Память   %.1f / %d ГБ      ·      ЦП   %d °C" % [cpu,minf(memory,capacity),capacity,mini(95,34+int(cpu*.48*w.entry(1).tdp/105.*120./w.entry(2).fan))],22,MINT,true)
 	for i in running.size():
 		var y = 204+i*52
 		w.panel(300,y,912,48,DARK)

@@ -1,4 +1,5 @@
 """Open chassis and graphics cards. Coordinates in mm, board socket at origin."""
+import json
 import sys
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -23,10 +24,15 @@ def impeller(x, y, z, r):
     cyl(x,y,z+5.4,.22*r,.3,ink)
 
 
-def card(long):
-    length, height, thick, count = (338,140,50,3) if long else (197,120,41,2)
+bronze = material('Brushed champagne', 'aa9371', .62, .33)
+
+
+def card(index, spec):
+    length, height, thick, count = [spec[k] for k in ('length','height','thick','fans')]
+    gaming = 'GAMING' in spec['name']
+    finish = bronze if 'INSPIRE' in spec['name'] else gun if gaming else tin
     a, b = length/2, height/2
-    group('Trio' if long else 'Ventus')
+    group('Card%d' % index)
     # Edge contacts and rear bracket. Local -Y points down to the PCIe socket.
     box(0,4,0,length-6,height-10,3,carbon,1)
     box(-a+78,4,3,150,height-12,2,board)
@@ -43,39 +49,53 @@ def card(long):
     for j in range(3):
         tube([(-a+9,-b+14+j*5,10),(a-15,-b+14+j*5,10),(a-9,-b+20+j*5,12)],2,polish)
     box(0,4,thick-13,length-3,height-16,7,ink,3)
-    step = (length-7)/count
+    step = min((length-7)/count, height-14)
     for j in range(count):
-        x = -a+3.5+(j+.5)*step
+        x = (j+.5-count/2)*step
         cyl(x,4,thick-6,step*.50,1,gun,.4,64)
         impeller(x,4,thick-5,step*.48)
         text('X',x,4,thick+.8,10,silk)
     for side in (-1,1):
         y = 4+side*(b-14)
         for j in range(count+1):
-            x = -a+4+j*step
+            x = (j-count/2)*step
             screw(x,y,thick-5,2)
             for d in (-1,1):
                 if 0 <= j+(d-1)/2 < count:
                     pts = [(x+d*u,y-side*v) for u,v in [(3,-4),(34,-4),(24,2),(13,11),(3,22)]]
-                    prism(pts,thick-6,thick,gun if long else tin,.7)
+                    prism(pts,thick-6,thick,finish,.7)
         box(0,y,thick-6,length-24,2,1,carbon)
-    if long:
+    # Recessed vents and captive screws on the backplate.
+    for x in (-a+15,a-15):
+        for y in (-b+19,b-14):
+            cyl(x,y,-.5,3,.6,black)
+            box(x,y,-.65,3,.6,.2,tin)
+    for j in range(8):
+        box(a-47+j*4,0,-.3,2.6,height*.48,.45,rubber,0,-.21)
+    if gaming:
         for j in range(3):
-            box(-20+j*9,61,thick-4,3,10,2,[ice,silk,violet][j],.7,-.48)
+            box(-20+j*9,b-9,thick-4,3,10,2,[ice,silk,violet][j],.7,-.48)
     box(14,b-5,6,22,13,13,black,.7)
-    for j in range(6 if long else 4):
-        box(6+j*(3 if long else 5),b+1,9,2,2,6,tin)
+    pins = 6 if spec['plug']==16 else 4
+    for j in range(pins):
+        for z in (9,14):
+            box(6+j*(3 if pins==6 else 5),b+1,z,2,2,3,tin)
+    if pins==6:
+        box(14,b,19,11,3,3,rubber)
+        for j in range(4):
+            box(11+j*2,b+1,20,1,1,1,tin)
 
 
-def chassis(light):
-    group('Macube' if light else 'Q300')
-    m = white if light else ink
+def chassis(index, spec):
+    light = spec['layout']==1
+    group('Chassis%d' % index)
+    m = white if index==1 else ink
     width, height, depth = (400,431,225) if light else (387,381,230)
     left, top = -130, 112
     right, low, cx, cy = left+width, top-height, left+width/2, top-height/2
     # Cable compartment, raised tray, motherboard standoffs and grommets
     box(cx,cy,-40,width,height,28,m,3)
-    box(5,-33,-12,259,260,2,carbon if not light else silk,1)
+    box(5,-33,-12,259,260,2,silk if index==1 else carbon,1)
     for x in [-117,37,111]:
         for y in [83,-65,-143]:
             cyl(x,y,-10,4.6,10,brass,.35,6)
@@ -106,15 +126,15 @@ def chassis(light):
         box(x,top-6,-3,4,2,157,rubber)
         box(x,top-3,depth-40,4,4,1,black)
     # Rear fan made in the XY plane, then turned to face into the case.
-    group('Exhaust'+str(int(light)))
+    group('Exhaust'+str(index))
     box(0,0,0,118,118,19,ink,4)
     impeller(0,0,19,55)
     for dx in (-52,52):
         for dy in (-52,52):
             screw(dx,dy,19,3)
-    for points, _, _ in parts['Exhaust'+str(int(light))][1].values():
+    for points, _, _ in parts['Exhaust'+str(index)][1].values():
         points[:] = [(left+5+z,38+x,110+y) for x,y,z in points]
-    group('Rails'+str(int(light)))
+    group('Rails'+str(index))
     box(left+2,cy,-12,4,height,depth-28,m,1)
     for j in range(4):
         box(left+5,-77-j*21,1,3,17,119,carbon,1)
@@ -139,8 +159,15 @@ def chassis(light):
         box(right-10,top-63-j*23,depth-39,3,12,1,blue)
     cyl(right-10,top-33,depth-40,7,1,ice)
     cyl(right-10,top-33,depth-39,6,1,carbon)
+    if index==2:
+        # Front USB-C and perforations along the V2 filter frame.
+        box(right-10,top-104,depth-40,6,12,1.2,rubber,.5)
+        box(right-10,top-104,depth-38.8,2,8,.35,tin)
+        for j in range(32):
+            for k in (-1,1):
+                box(right-10+k*3,top-126-j*7,depth-40,4,1.8,.5,gun,0,k*.66)
     # Remove near panel for the workbench cutaway.
-    group('Base'+str(int(light)))
+    group('Base'+str(index))
     for x in [left+42,right-42]:
         for z in [-24,depth-78]:
             box(x,low-5,z,45,9,35,black,2)
@@ -150,7 +177,9 @@ def chassis(light):
         box(left+25+j*5,low+6,12,2,1,105,rubber)
 
 
-for variant in [False,True]:
-    chassis(variant)
-    card(variant)
+catalog = json.loads(Path(__file__).resolve().parents[1].joinpath('catalog.ru.json').read_text(encoding='utf8'))
+for index, spec in enumerate(catalog[4]):
+    chassis(index, spec)
+for index, spec in enumerate(catalog[5]):
+    card(index, spec)
 export('hardware.glb')

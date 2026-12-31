@@ -244,7 +244,7 @@ func sync():
 	kit.get_node("Graphics").visible = w.mounted[w.GPU]
 	kit.get_node("Supply").visible = w.mounted[3]
 	for j in 2:
-		kit.get_node("Shell%d"%j).visible = w.choices[w.CASE]==j
+		kit.get_node("Shell%d"%j).visible = j==int(w.choices[w.CASE]==1)
 	for k in 3:
 		var rocker = kit.get_node(SWITCHES[k])
 		rocker.visible = available(PSU+k)
@@ -441,6 +441,8 @@ func signal_fault():
 		return "Монитор выключен. Нажми его выключатель справа."
 	if ports[VIDEO]<0 or ports[DISPLAY]<0 or MON_HDMI not in ports:
 		return "Нет сигнала. Проверь оба конца HDMI, включая вход монитора."
+	if onboard() and w.entry(1).graphics=="":
+		return "Нет сигнала. У %s нет встроенной графики. Установи видеокарту и подключи HDMI к ней." % w.entry(1).short
 	return ""
 
 func power():

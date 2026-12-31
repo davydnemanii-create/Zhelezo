@@ -262,11 +262,13 @@ func draw_overlay():
 			overlay.draw_rect(Rect2(pos,Vector2(w,33)),PANEL)
 			overlay.draw_string(ThemeDB.fallback_font,pos+Vector2(12,22),info,HORIZONTAL_ALIGNMENT_LEFT,-1,16,IVORY)
 
+var cpu_label := "Ryzen 5 7600X"
+
 func target_name(i):
 	match step:
 		0,4: return "Рычаг сокета"
 		1,3: return "Прижимная рамка"
-		2: return "Ryzen 5 7600X" if i==0 else "Сокет AM5"
+		2: return cpu_label if i==0 else "Сокет AM5"
 		5: return "Защитная крышка"
 		7: return "Скоба вентилятора"
 		8: return "Защита подошвы"

@@ -15,18 +15,23 @@ var sample: Label
 func setup(game):
 	w = game
 	add_child(player)
-	# A short mechanical switch sound with a softer second impulse.
+	# Felted switch. Smooth both the attack and the random contact noise.
 	var stream = AudioStreamWAV.new()
 	stream.format = AudioStreamWAV.FORMAT_16_BITS
 	stream.mix_rate = 22050
 	var pcm = PackedByteArray()
-	pcm.resize(2400)
+	pcm.resize(3968)
 	var random = RandomNumberGenerator.new()
 	random.seed = 51
-	for i in 1200:
+	var contact := 0.
+	var filtered := 0.
+	for i in 1984:
 		var t = i/22050.
-		var envelope = exp(-t*230.) + (.44*exp(-(t-.016)*270.) if t>.016 else 0.)
-		pcm.encode_s16(2*i,int(10000*envelope*(.7*random.randf_range(-1.,1.)+.3*sin(i*.55))))
+		contact = lerpf(contact,random.randf_range(-1.,1.),.18)
+		filtered = lerpf(filtered,contact,.13)
+		var envelope = (1.-exp(-t*520.))*exp(-t*85.)
+		var body = sin(TAU*(282.*t-620.*t*t)) + .32*sin(TAU*419.*t)
+		pcm.encode_s16(i*2,int(5100.*envelope*(.65*body+1.4*filtered)))
 	stream.data = pcm
 	player.stream = stream
 	if w.save_enabled and FileAccess.file_exists(PATH):

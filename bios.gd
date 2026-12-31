@@ -40,7 +40,7 @@ func mouse():
 	return rear.ports[rear.MOUSE]>=0
 
 func output():
-	return "Radeon Graphics   /   плата" if rear.onboard() else w.entry(w.GPU).short+"   /   видеокарта"
+	return "Radeon "+w.entry(1).graphics+"   /   плата" if rear.onboard() else w.entry(w.GPU).short+"   /   видеокарта"
 
 func base():
 	w.new_layer()
@@ -122,12 +122,12 @@ func firmware():
 	phase = SETUP
 	base()
 	w.txt(42,29,710,56,"UEFI BIOS     /     Обзор",30,Color.WHITE,true)
-	w.txt(758,39,477,40,"MSI PRO B650M-A WIFI     ·     Учебный режим",18,MINT,true)
+	w.txt(758,39,477,40,w.product_name(0)+"     ·     Учебный режим",18,MINT,true)
 	w.panel(39,103,663,510,CARD)
 	w.panel(725,103,514,510,CARD)
 	w.txt(65,125,596,39,"Оборудование",22,MINT,true)
 	line(181,"Процессор",w.product_name(1))
-	line(224,"ОЗУ   /   DDR5","%d ГБ    ·    %d МТ/с" % [w.modules.slots.count(w.modules.SEATED)*16,5600 if xmp else 4800])
+	line(224,"ОЗУ   /   DDR5","%d ГБ    ·    %d МТ/с" % [w.modules.capacity(),w.entry(w.RAM).rate if xmp else 4800])
 	var banks = []
 	for i in 4:
 		if w.modules.slots[i]==w.modules.SEATED:
@@ -144,7 +144,7 @@ func firmware():
 		info = "Монитор подключён к плате. Для вывода через RTX переставь HDMI в видеокарту."
 	w.txt(65,536,607,72,info,15,w.GOLD if onboard else TEXT)
 	w.txt(751,125,455,40,"Параметры запуска",22,MINT,true)
-	option(0,184,"Профиль памяти","A-XMP 1    /    5600 МТ/с" if draft_profile else "Auto    /    4800 МТ/с")
+	option(0,184,"Профиль памяти","A-XMP 1    /    %d МТ/с" % w.entry(w.RAM).rate if draft_profile else "Auto    /    4800 МТ/с")
 	w.txt(751,272,459,69,"Профиль задаёт скорость и тайминги. Новые значения применятся после перезапуска.",16,TEXT)
 	option(1,356,"Загрузочное устройство","UEFI USB    /    Установочная флешка" if draft_usb else "NVMe    /    SSD M.2")
 	w.txt(751,449,462,67,"Для первой установки нужна флешка с системой. На новом SSD пока нет загрузчика.",16,TEXT)
@@ -175,7 +175,7 @@ func confirm():
 	base()
 	w.panel(219,127,842,390,CARD)
 	w.txt(258,165,758,59,"Сохранить изменения и перезапустить?",27,Color.WHITE,true)
-	w.txt(258,251,756,130,"DDR5      %d МТ/с\nЗапуск    %s" % [5600 if draft_profile else 4800,"Установочная флешка" if draft_usb else "SSD M.2"],23,MINT,true)
+	w.txt(258,251,756,130,"DDR5      %d МТ/с\nЗапуск    %s" % [w.entry(w.RAM).rate if draft_profile else 4800,"Установочная флешка" if draft_usb else "SSD M.2"],23,MINT,true)
 	w.btn(259,418,322,"Esc   /   Вернуться",confirm_click.bind(false))
 	w.btn(599,418,420,"Enter   /   Сохранить",confirm_click.bind(true),true)
 	notice.text = "Изменятся только параметры этой игровой сборки."
@@ -218,7 +218,7 @@ func result():
 	if usb and not found:
 		reason = "В BIOS выбран USB, но флешка не подключена. Вставь её в свободный USB-порт."
 	w.txt(89,271,1000,135,reason,24,TEXT)
-	w.txt(89,459,1040,95,"DDR5   /   %d МТ/с      ·      "%[5600 if xmp else 4800]+output(),19,MINT,true)
+	w.txt(89,459,1040,95,"DDR5   /   %d МТ/с      ·      "%[w.entry(w.RAM).rate if xmp else 4800]+output(),19,MINT,true)
 	w.btn(1024,659,226,"Перезапуск",start,true)
 	notice.text = "Чтобы вернуться в BIOS, перезапусти компьютер и нажми Delete."
 

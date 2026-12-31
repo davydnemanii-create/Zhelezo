@@ -62,7 +62,7 @@ for x,y,w,d,h in [(-82,18,28,108,23),(-17,70,82,13,15),(65,-108,43,40,9)]:
     box(x,y,h,w*.84,d*.68,.65,black,.2)
 text('PRO SERIES',-82,18,23.7,7,silk,pi/2)
 text('B650',65,-108,9.72,6)
-text('PRO B650M-A WIFI',-26,-54,.15,5)
+text('PRO B650M-A',-26,-54,.15,5)
 text('DDR5   BOOST',95,8,.16,3.6,silk,pi/2)
 for i,y in enumerate([68,47,23,-3,-22,-41]):
     h = [15,28,16,30,13,22][i]
@@ -173,10 +173,10 @@ for side in range(4):
             box(x,y,5.14,1.35,1.08,.51,tin,0,a)
             box(x,y,5.16,.82,1.1,.55,ceramic,0,a)
 prism([(-19.7,15.9),(-15.9,19.7),(-19.7,19.7)],5.15,5.21,gold)
-text('AMD Ryzen 5 7600X',0,9,7.54,2.34,carbon)
+text('AMD   /   AM5',0,9,7.54,2.34,carbon)
 text('RYZEN',0,1,7.54,6.5,carbon)
-text('100-000000593',1,-7,7.54,1.63,carbon)
-text('DIFFUSED IN TAIWAN',1,-9,7.54,1.11,carbon)
+text('LGA   1718',1,-7,7.54,1.63,carbon)
+text('DESKTOP PROCESSOR',1,-9,7.54,1.11,carbon)
 for i in range(12):
     for j in range(12):
         if rng.random()>.5:

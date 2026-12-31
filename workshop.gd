@@ -12,7 +12,7 @@ const MONITOR = 8
 const ROBOT = 9
 const TRAY_AREA = 10
 const BOX_SCALE = [.45,1.,.79,.72,.29,.36,.88,1.]
-const BUDGET = 1450
+const BUDGET = 5000
 const CASE_CENTER = Vector2(-344,211)
 const SCALE = .91
 const DESK_VIEW = 800.
@@ -20,6 +20,7 @@ const FREE_LEFT = -130.
 const TOOLBAR_Y = 636
 var choices := [0,0,0,0,0,0,0,0]
 var viewing := 0
+var models = preload("res://catalog_view.gd").new(self)
 var mounted := [false,false,false,false,false,false,false,false]
 var enclosure := Node3D.new()
 var travel := {}
@@ -187,10 +188,10 @@ func setup_room():
 			copy.rotation = Vector3.ZERO
 			copy.show()
 		if i in [CASE,GPU]:
-			for v in 2:
+			for v in Catalog.count(i):
 				var option = Node3D.new()
 				item.add_child(option)
-				var keys = [["Q300","Macube"][v],"Rails%d"%v,"Exhaust%d"%v,"Base%d"%v] if i==CASE else [["Ventus","Trio"][v]]
+				var keys = ["Chassis%d"%v,"Rails%d"%v,"Exhaust%d"%v,"Base%d"%v] if i==CASE else ["Card%d"%v]
 				for key in keys:
 					var piece = kit.get_node(key).duplicate()
 					option.add_child(piece)
@@ -221,7 +222,7 @@ func letter(parent,value,where,size,tint,angle=0.0):
 	l.double_sided = false
 
 func socket_offset(v):
-	return [Vector3(63.5,0,78.5),Vector3(70,0,103.5)][v]
+	return [Vector3(63.5,0,78.5),Vector3(70,0,103.5)][int(Catalog.entry(CASE,v).layout)]
 
 func installed(i):
 	return mounted[i] or (i==1 and progress>=3) or (i==2 and progress in [10,11,12,13])
@@ -342,7 +343,7 @@ func read_save(slot):
 			if not data.get(key) is Array or data[key].size()!=count:
 				return {}
 		for n in count:
-			if typeof(data.choices[n]) not in [TYPE_INT,TYPE_FLOAT] or float(data.choices[n]) not in [0.,1.] or not data.mounted[n] is bool:
+			if typeof(data.choices[n]) not in [TYPE_INT,TYPE_FLOAT] or data.choices[n]<0 or data.choices[n]>=Catalog.count(n) or data.choices[n]!=int(data.choices[n]) or not data.mounted[n] is bool:
 				return {}
 	return data
 
@@ -359,9 +360,10 @@ func restore(slot=0):
 	watts = 650 if data.get("watts")==650 else 300
 	choices[3] = int(watts==650)
 	if count>=6:
+		for i in count:
+			choices[i] = int(data.choices[i])
+		watts = int(entry(3).watts)
 		for i in [0,3,CASE,GPU]:
-			if i>=CASE:
-				choices[i] = int(data.choices[i])
 			mounted[i] = placed[i]==LOOSE and data.mounted[i]
 		mounted[CASE] = placed[CASE]==LOOSE
 		mounted[0] = mounted[0] and mounted[CASE]
@@ -424,7 +426,7 @@ func desk():
 	if monitor_move:
 		monitor_move.kill()
 	inside.leave()
-	if mode in ["bench","shop"]:
+	if mode in ["bench","shop","compare","models"]:
 		blend_view()
 	swatches.hide()
 	testing = false
@@ -520,11 +522,40 @@ func mount_point(i):
 	var socket = Vector3(CASE_CENTER.x,41,CASE_CENTER.y)-socket_offset(choices[CASE])*SCALE
 	match i:
 		CASE: return Vector3(CASE_CENTER.x,41,CASE_CENTER.y)
-		3: return socket+Vector3(-53,75,164+choices[CASE]*50)*SCALE
-		GPU: return socket+Vector3(-124+entry(GPU).length*.5,[60,70][choices[GPU]],91)*SCALE
+		3: return socket+Vector3(-53,75,164+entry(CASE).layout*50)*SCALE
+		GPU: return socket+Vector3(-124+entry(GPU).length*.5,entry(GPU).height*.5,91)*SCALE
 	return socket
 
+func simulated_load():
+	# Teaching load, not a wattmeter reading. Same model in the OS and on the test stand.
+	return 145+int(entry(1).tdp)+(int(entry(GPU).draw) if mounted[GPU] else 0)
+
+func cooler_style(tower,fan,spec):
+	if tower.get_meta("style","")==spec.short:
+		return
+	tower.set_meta("style",spec.short)
+	tower.scale = Vector3(1,spec.height/158.,spec.fan/120.)
+	fan.scale = Vector3(1,spec.fan/120.,spec.fan/120.)
+	var dark = spec.short.ends_with("black")
+	for part in [tower,fan]:
+		for idx in part.mesh.get_surface_count():
+			var mat = part.mesh.surface_get_material(idx)
+			if not part.has_meta("original_%d"%idx):
+				part.set_meta("original_%d"%idx,[part.get_surface_override_material(idx)])
+			var custom = part.get_meta("original_%d"%idx)[0]
+			if dark or (part==fan and spec.short.ends_with("redux")):
+				custom = mat.duplicate()
+				custom.albedo_color = Color("454952" if dark else "93979d") if mat.resource_name!="Fan impeller" else Color("383c42")
+			part.set_surface_override_material(idx,custom)
+
 func arrange():
+	bench.cpu_label = entry(1).short
+	bench.lesson.parts[0] = product_name(0)
+	bench.lesson.parts[1] = product_name(1)
+	bench.lesson.parts[2] = product_name(2)
+	cooler_style(bench.parts.Tower,bench.parts.Fan,entry(2))
+	cooler_style(objects[2].get_node("Tower"),objects[2].get_node("Fan"),entry(2))
+	objects[3].get_child(0).scale.z = entry(3).depth/140.
 	inside.sync()
 	modules.sync()
 	for i in TITLE.size():
@@ -542,7 +573,7 @@ func arrange():
 		var item = objects[i]
 		item.visible = placed[i] in [LOOSE,OPEN] and not (i in [RAM,SSD] and mounted[i])
 		if i in [CASE,GPU]:
-			for v in 2:
+			for v in item.get_child_count():
 				item.get_child(v).visible = choices[i]==v
 		item.scale = Vector3.ONE*1000
 		item.rotation = Vector3(PI/2,0,0) if mounted[i] and i==GPU else Vector3.ZERO
@@ -813,6 +844,9 @@ func storefront():
 	var idx = CASE if placed[CASE]==SHOP else placed.find(SHOP)
 	show_product(maxi(idx,0))
 
+func pair_start(i):
+	return mini(viewing-viewing%2,Catalog.count(i)-2)
+
 func show_options(i):
 	for node in swatches.get_children():
 		node.free()
@@ -820,18 +854,23 @@ func show_options(i):
 	if not swatches.visible:
 		return
 	for k in 2:
-		var small = stock[i].get_child(k).duplicate()
+		var small = stock[i].get_child(pair_start(i)+k).duplicate()
 		swatches.add_child(small)
 		small.show()
 		small.rotation = Vector3(.25,-.38,0) if i==CASE else Vector3(.38,.05,0)
 		small.scale = Vector3.ONE*(180. if i==CASE else 610.)
 		small.position = Vector3(-471+300*k,0,286)
 		if i==CASE:
-			small.get_node("Base%d"%k).show()
+			small.get_node("Base%d"%(pair_start(i)+k)).show()
 
 func show_product(i,v=-1):
-	if mode!="shop":
+	if mode not in ["shop","models","compare"]:
 		blend_view()
+	if product!=i or mode not in ["shop","models","compare"]:
+		models.query = ""
+		models.order = 0
+		models.affordable = false
+		models.fits_case = false
 	product = i
 	viewing = choices[i] if v<0 else v
 	mode = "shop"
@@ -850,30 +889,43 @@ func show_product(i,v=-1):
 	spin = Vector2.ZERO
 	preview.scale = Vector3.ONE*[1460,7600,2070,2060,620,1430,3550,6050][i]
 	preview.position = Vector3(-327,[48,0,-128,-72,-34,0,0,0][i],0)
-	preview.rotation = Vector3(.14 if i==CASE else 0.,[.18,.15,1.0,.41,-.39,.17,1.23,.19][i],0)
+	preview.rotation = Vector3(.14 if i==CASE else 0.,[.18,.15,-1.1,.41,-.39,.17,1.23,.19][i],0)
 	spin = Vector2(preview.rotation.y,preview.rotation.x)
 	preview.rotation.y -= .18
+	var item = Catalog.entry(i,viewing)
+	if i==2:
+		cooler_style(preview.get_node("Tower"),preview.get_node("Fan"),item)
+	if i==3:
+		preview.get_child(0).scale.z = item.depth/140.
 	if i in [CASE,GPU]:
-		for k in 2:
+		for k in preview.get_child_count():
 			var option = preview.get_child(k)
 			option.visible = viewing==k
 			if i==CASE:
 				option.get_node("Base%d"%k).show()
 	show_options(i)
-	var item = Catalog.entry(i,viewing)
 	panel(0,0,1280,78,SHELL)
 	for j in TITLE.size():
 		var tab = [CASE,0,1,2,RAM,SSD,GPU,3][j]
 		btn(12+j*136,18,130,["Плата","Процессор","Кулер","Питание","Корпус","Видеокарта","Память","SSD M.2"][tab],show_product.bind(tab),tab==i)
 	btn(1106,18,146,"К столу",desk)
 	panel(640,78,640,642,SHELL)
-	txt(32,99,480,38,"Магазин    /    $%d" % balance(),22,Color.WHITE,true)
-	txt(32,137,540,32,"Игровые цены    ·    Вращай модель мышью",16,PALE)
-	if i in [3,CASE,GPU]:
-		for k in 2:
-			var option = Catalog.entry(i,k)
-			btn(28+k*300,637,281,option.short+"   /   $%d" % option.price,show_product.bind(i,k),k==viewing)
-	txt(673,96,581,48,item.name,25,Color.WHITE,true)
+	txt(32,99,385,38,"Магазин    /    $%d" % balance(),22,Color.WHITE,true)
+	txt(32,137,586,32,"Цены в игре   ·   12.2026      /      Вращай модель мышью",16,PALE)
+	if Catalog.count(i)>1:
+		btn(366,90,245,"Все модели   ·   %d" % Catalog.count(i),models.listing,true)
+		if i in [CASE,GPU]:
+			for k in 2:
+				var idx = pair_start(i)+k
+				var option = Catalog.entry(i,idx)
+				btn(28+k*300,637,281,option.short+"   /   $%d" % option.price,show_product.bind(i,idx),idx==viewing)
+		else:
+			btn(28,637,152,"Назад",show_product.bind(i,posmod(viewing-1,Catalog.count(i))))
+			btn(193,637,253,"Сравнить модели",models.listing,true)
+			btn(459,637,152,"Далее",show_product.bind(i,(viewing+1)%Catalog.count(i)))
+	var title = txt(673,96,581,48,item.name,20 if item.name.length()>34 else 24,Color.WHITE,true)
+	title.mouse_filter = Control.MOUSE_FILTER_STOP
+	title.tooltip_text = item.source
 	txt(673,147,558,28,"Характеристики" if projects.exam() else "ВИНТИК    /    Зачем это нужно",16,GOLD,true)
 	var y = 182
 	for row in Catalog.notes(i,item):
@@ -885,19 +937,26 @@ func show_product(i,v=-1):
 			panel(673,y+36,3,34,GOLD)
 			txt(686,y+31,557,49,row[2],15,PALE)
 		y += 81
-	var notice = "Заказ доставят в мастерскую." if placed[i]==SHOP else "Твой выбор · "+product_name(i)+"   /   "+status(i)
-	if i==GPU and placed[CASE]!=SHOP and not projects.exam():
+	var notice = "Заказ доставят в мастерскую." if placed[i]==SHOP else "У тебя · "+product_name(i)+"   /   "+status(i)
+	if placed[i]==SHOP and not projects.exam():
+		if i==2 and placed[CASE]!=SHOP:
+			notice = "Запас до крышки корпуса   /   %d мм" % (entry(CASE).height-item.height)
+		if i==3 and placed[GPU]!=SHOP:
+			notice = "Для %s MSI рекомендует от %d Вт." % [entry(GPU).short,entry(GPU).psu]
+		if i==SSD and item.gen>4:
+			notice = "Эта плата ограничит диск до PCIe 4.0 ×4."
+	if i==GPU and placed[i]==SHOP and placed[CASE]!=SHOP and not projects.exam():
 		notice = "В корпусе есть запас %d мм." % (entry(CASE).limit-item.length) if fits(viewing) else "Не войдёт! Карта длиннее на %d мм." % (item.length-entry(CASE).limit)
 	if i!=CASE and placed[CASE]==SHOP:
 		notice = "Сначала выбери корпус для сборки."
 		btn(673,640,570,"Выбрать корпус",show_product.bind(CASE),true)
 	elif placed[i]==SHOP and item.price>balance():
-		notice = "Не хватает $%d. Проверь бюджет или верни видеокарту." % (item.price-balance())
+		notice = "Не хватает $%d. Сравни цены или верни лишнюю деталь." % (item.price-balance())
 		btn(673,640,570,"К столу",desk)
 	elif placed[i]==SHOP:
 		btn(673,640,570,"Заказать за $%d" % item.price,buy.bind(i,viewing),true)
-	elif i==GPU:
-		btn(673,640,277,"Вернуть за $%d" % price(i),refund_gpu)
+	elif can_return(i):
+		btn(673,640,277,"Вернуть покупку · $%d" % price(i),return_product.bind(i))
 		btn(966,640,277,"К столу",desk,true)
 	else:
 		btn(673,640,570,"К столу   /   "+status(i),desk,true)
@@ -906,16 +965,43 @@ func show_product(i,v=-1):
 func buy(i,v=-1):
 	if placed[i]!=SHOP or (i!=CASE and placed[CASE]==SHOP):
 		return
-	if v>=0:
-		choices[i] = v
-	if balance()<price(i):
+	var idx = choices[i] if v<0 else v
+	if idx>=Catalog.count(i) or balance()<Catalog.entry(i,idx).price:
 		return
-	watts = [300,650][choices[3]]
+	choices[i] = idx
+	watts = int(entry(3).watts)
 	placed[i] = SHIPPING
 	arrival[i] = Time.get_unix_time_from_system()+3
 	save_game()
 	desk()
 	say(TITLE[i]+" уже в пути. Можно заказать ещё что-нибудь.")
+
+func can_return(i):
+	if placed[i]==SHOP:
+		return false
+	if i in [3,GPU]:
+		return true
+	if i==CASE:
+		return not mounted[CASE] and placed.count(SHOP)==TITLE.size()-1
+	if i==SSD and rear.bios.system.data.step>0:
+		return false
+	return not installed(i) and not (i==2 and (prep>0 or progress>=6))
+
+func return_product(i):
+	if not can_return(i):
+		return
+	if i==GPU:
+		refund_gpu()
+		return
+	if i==3:
+		refund()
+		return
+	placed[i] = SHOP
+	if i==RAM:
+		rear.bios.xmp = false
+	save_game()
+	desk()
+	say("Вернул $%d за %s." % [price(i),product_name(i)])
 
 func refund_gpu():
 	if placed[GPU]==SHOP:
@@ -1248,6 +1334,8 @@ func _input(e):
 			options.open()
 		elif mode=="inspect" and inside.selection>=0:
 			inside.cancel()
+		elif mode in ["models","compare"]:
+			models.back()
 		elif mode=="chat":
 			close_chat()
 		elif mode=="confirm":
@@ -1265,7 +1353,7 @@ func _input(e):
 		modules.handle(e)
 		return
 	if mode=="shop" and product in [CASE,GPU] and e is InputEventMouseButton and e.button_index==MOUSE_BUTTON_LEFT and e.pressed and Rect2(28,520,581,105).has_point(e.position):
-		show_product(product,int(e.position.x>=319))
+		show_product(product,pair_start(product)+int(e.position.x>=319))
 		return
 	if mode=="shop" and e is InputEventMouseMotion and e.button_mask&MOUSE_BUTTON_MASK_LEFT and e.position.x<640:
 		spin.x += e.relative.x*.012
@@ -1357,7 +1445,7 @@ func diagnostics():
 	btn(837,113,134,"К столу",desk)
 	txt(310,179,657,64,"БП на %d Вт. Выбери условную нагрузку стенда. Остальные узлы имитируются, твой ПК не участвует." % watts,17,PALE)
 	btn(310,254,312,"Офис   /   240 Вт",start_test.bind(240))
-	var game_load = 250+entry(GPU).draw if mounted[GPU] else 500
+	var game_load = simulated_load()
 	btn(656,254,312,"Игра   /   %d Вт"%game_load,start_test.bind(game_load),true)
 	panel(310,325,658,12,Color("37444c"))
 	bar = ColorRect.new()
@@ -1448,7 +1536,7 @@ func run_load(dt):
 				report.text += "\nПроверь полярность индикаторов на JFP1."
 
 func refund():
-	if testing or placed[3]!=LOOSE:
+	if testing or placed[3]==SHOP:
 		return
 	placed[3] = SHOP
 	mounted[3] = false

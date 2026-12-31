@@ -178,7 +178,13 @@ func issues():
 		result.append("Два канала памяти")
 	if active==5 and w.entry(w.GPU).ram<12:
 		result.append("Объём видеопамяти")
+	if active==5 and w.modules.capacity()<32:
+		result.append("Для 3D нужно от 32 ГБ памяти")
+	if active==5 and w.watts<650:
+		result.append("Для 3D нужен БП от 650 Вт")
 	if active==4:
+		if r.ports[r.NETWORK]<0:
+			result.append("Проводная сеть")
 		if w.choices[w.CASE]!=1:
 			result.append("Цвет корпуса")
 		if true in w.inside.flipped or not w.inside.connected[6] or not w.inside.connected[8]:

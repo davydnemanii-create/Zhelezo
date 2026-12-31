@@ -38,7 +38,7 @@ for s in (-1,1):
 for i in range(17):
     box(0,8*i-64,29,6.5,5,5.9 if abs(i-8)>4 else 4,carbon,.4)
 box(0,0,32,6.6,59,1.2,black,.32)
-text('DDR5    /    16 GB',0,0,33.23,3.6,silk,pi/2)
+text('DDR5    /    DIMM',0,0,33.23,3.6,silk,pi/2)
 
 group('Latch')
 prism([(-3,-3),(3,-3),(4,4),(2,10),(-2,10),(-5,6),(-3,5)],-3.3,3.3,carbon,.45,True)
@@ -74,9 +74,9 @@ for i in range(76):
     box(x,y,.86,.62,.49,.3,rng.choice([ceramic,rubber]))
 box(-43,0,2.2,59,18,.1,paper,.04)
 box(-63,0,2.3,18,17,.05,navy)
-text('1 TB',-63,0,2.36,5,paper)
-text('NV3',-26,2,2.36,8,navy)
-text('PCIe 4.0  x4   /   NVMe',-30,-5,2.36,2.1,black)
+text('M.2',-63,0,2.36,5,paper)
+text('SSD',-26,2,2.36,8,navy)
+text('M.2 2280    /    NVMe',-30,-5,2.36,2.1,black)
 for i in range(30):
     box(-52+i*.44,0,2.3,rng.uniform(.09,.38),14,.035,black)
 group('Shield')

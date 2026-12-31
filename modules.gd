@@ -116,11 +116,14 @@ func fault():
 		return "Нет оперативной памяти. Установи планку в A2 и нажми до щелчка."
 	return ""
 
+func capacity():
+	return int(slots.count(SEATED)*w.entry(w.RAM).gb/2)
+
 func pairing():
 	if slots[1]==SEATED and slots[3]==SEATED:
-		return "32 ГБ   /   A2 + B2, два канала."
+		return "%d ГБ   /   A2 + B2, два канала." % capacity()
 	if slots.count(SEATED)<2:
-		return "16 ГБ   /   Работает одна планка."
+		return "%d ГБ   /   Работает одна планка." % capacity()
 	if (slots[0]==SEATED and slots[1]==SEATED) or (slots[2]==SEATED and slots[3]==SEATED):
 		return "Один канал. Для большей пропускной способности выбери A2 и B2."
 	return "Два канала. Для этой платы MSI рекомендует A2 и B2."
@@ -134,7 +137,7 @@ func drive_status():
 		return "Проверь радиатор M.2 и оба винта."
 	if film:
 		return "Перегрев SSD. Скорость снижена. Сними плёнку под радиатором M.2."
-	return "SSD 1 ТБ   /   Охлаждение в норме."
+	return "SSD %s   /   Охлаждение в норме." % w.entry(w.SSD).capacity
 
 func summary():
 	return pairing()+"\n"+drive_status()

@@ -6,7 +6,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from geometry import *
 
 oak = material('Oiled oak','975836')
-felt = material('Workbench','214443',0,.78)
+felt = material('Workbench','1b3c3e',0,.78)
 rule = material('Mat print','689088')
 orange = material('Enamel','e88b35',.16)
 boxboard = material('Kraft','b48050')
@@ -22,7 +22,7 @@ for y in range(-615,633,164):
 # ESD mat, edge stitching and printed ruler.
 box(0,-151,.1,1136,564,5,black,2)
 box(0,-151,5,1133,561,1,felt,.42)
-grid = material('Mat grid','2b5150',0,.84)
+grid = material('Mat grid','254749',0,.84)
 for x in range(-525,550,25):
     box(x,-146,6, .42,516,.05,grid)
 for y in range(-400,113,25):
@@ -38,72 +38,177 @@ text('ESD   /   1100',463,93,6.2,16,rule)
 for x in [-535,535]:
     cyl(x,94,6,8,2,tin,.5)
     cyl(x,94,8,4,2,carbon,.5)
-# Rear work surface with a monitor, keyboard and mouse.
-box(-440,285,1,228,111,9,carbon,4)
-box(-440,290,8,37,34,123,black,3)
+for y in (-427,125):
+    for x in range(-553,554,8):
+        box(x,y,6,5,1,.2,rule)
+for x in (-561,561):
+    for y in range(-425,124,8):
+        box(x,y,6,1,5,.2,rule)
+# Rounded injection mouldings, with a varying cross-section along Z.
+def shell(x,y,slices,m,power=1,n=48):
+    points,faces = [],[]
+    def curve(t):
+        return (-1 if t<0 else 1)*abs(t)**power
+    for j,(z,w,d,dy) in enumerate(slices):
+        for k in range(n):
+            a = k*tau/n
+            points.append((x+w*curve(cos(a)),y+dy+d*curve(sin(a)),z))
+            if j:
+                p,q = j*n+k,j*n+(k+1)%n
+                faces.append((p-n,q-n,q,p))
+    faces.extend([tuple(reversed(range(n))),tuple(range(len(points)-n,len(points)))])
+    mesh(points,faces,m)
+
+
+def egg(x,y,z,w,d,h,m,power=1):
+    sections = []
+    for i in range(23):
+        a=(i-11)*pi/22.1
+        sections.append((z+h*sin(a),w*cos(a)**power,d*cos(a)**power,0))
+    shell(x,y,sections,m,power)
+
+
+graphite = material('Graphite ABS','2b323b',.14,.48)
+keycap = material('PBT','58606b',.08,.48)
+trim = material('Aluminium trim','aab7c2',.78,.26)
+accent = material('Ochre rubber','de7b29',.02,.58)
+glass = material('Smoked glass','0a1a23',.35,.16)
+pad = material('EVA foam','17222a',0,.83)
+mint = material('Mint polymer','52b8ae',.1)
+# Weighted foot, angled column, thin glass and a metal lower chin.
+shell(-440,286,[(0,110,53,0),(3,112,54,0),(8,107,50,0),(10,94,39,0)],carbon,.45)
+box(-440,290,8,39,28,131,graphite,8)
 group('Monitor',(-440,245,120))
-box(-440,245,15,382,21,210,black,6)
-box(-440,234,23,370,3,196,screen,1)
-box(-286,233,18,8,2,2,aqua)
-group('Tools')
-box(-379,131,0,298,91,10,black,4)
+box(-440,254,24,362,25,192,graphite,11)
+box(-440,244,14,382,18,211,black,5)
+box(-440,235,23,373,3,198,screen,1)
+box(-440,234,13,380,4,10,carbon,1.6)
+box(-440,231.8,21,375,.6,.7,trim)
+box(-284,231,16,8,2,1.6,aqua)
 for j in range(5):
-    for i in range(16):
-        if j==0 and 4<i<11:
-            continue
-        width = 125 if i==4 and j==0 else 16
-        x=-514+i*18+(54 if width>20 else 0)
-        box(x,97+j*17,10,width,15,7,orange if i==0 and j==4 else carbon,2)
-        if width<20:
-            box(x-2,98+j*17,17,4,1,.25,tin)
-for r,h,m in [(24,10,black),(22,15,carbon),(18,19,carbon)]:
-    box(-175,134,0,2*r,32+2*r,h,m,h*.45)
-box(-175,155,18,6,15,4,black,2)
-tube([(-175,172,4),(-172,191,6),(-161,203,6),(-144,221,5),(-149,246,6),(-230,312,4),(-376,308,4)],1.7,black)
-# Offset keyboard clear of the mat.
-for vertices, _, _ in parts['Tools'][1].values():
-    vertices[:] = [(x-65,y*.84+88,z) for x,y,z in vertices]
-# Tools, screw dish, precision driver, pliers and loose fasteners.
-for x in (-658,-616):
-    tube([(x,-170,10),(x,21,10)],4,steel)
-    tube([(x,-54,10),(x,38,10)],12,black)
-    for j in range(8):
-        tube([(x,-49+j*10,10),(x,-43+j*10,10)],12.5,carbon)
-    tube([(x,28,10),(x,40,10)],13,orange)
-    tube([(x,-175,10),(x,-161,10)],3,rubber,6)
-cyl(-637,-292,1,59,8,carbon,3,64)
-cyl(-637,-292,9,54,1,black,0,64)
+    box(-343+j*9,232,16,4,2,1,tin)
+for j in range(47):
+    box(-599+j*6.9,244,224,4,7,1.2,rubber,.45)
+group('Tools')
+# 65% keyboard. Sculpted keycap tops and staggered rows in key units.
+shell(-440,178,[(0,143,45,0),(6,151,49,0),(11,150,49,0)],carbon,.14)
+box(-440,178,11,296,94,2,rubber,1)
+rows = [
+    [('Ctrl',1.3),('Fn',1),('Alt',1.2),('',6.25),('Alt',1.25),('Fn',1),('Ctrl',1),('<',1),('v',1),('>',1)],
+    [('Shift',2.1)]+[(c,1) for c in 'ZXCVBNM,./']+[('Shift',1.9),('^',1),('End',1)],
+    [('Caps',1.85)]+[(c,1) for c in "ASDFGHJKL;'"]+[('Enter',2.15),('Pg',1)],
+    [('Tab',1.5)]+[(c,1) for c in 'QWERTYUIOP[]']+[('/',1.5),('Pg',1)],
+    [('Esc',1)]+[(c,1) for c in '1234567890-=']+[('Back',2),('Del',1)]
+]
+for j,row in enumerate(rows):
+    x,y = -584,142+j*18
+    for label,units in row:
+        span = units*18
+        u,h = x+span/2,19+.72*j
+        m = accent if label in ('Esc','Enter') else (graphite if len(label)==1 else keycap)
+        shell(u,y,[(12,span/2-.5,8.4,0),(h-1,span/2-1.7,7.1,.8),(h,span/2-2.5,6.4,1)],m,.29,16)
+        if label:
+            text(label,u,y+1,h+.12,5.4 if len(label)>1 else 6.4,silk)
+        x += span
+for i in range(3):
+    cyl(-328+i*8,223,12,.95,1.6,mint if not i else tin)
+# Split-top mouse with an arched palm rest, rubber grip, roller and thumb keys.
+mx,my = -235,183
+shell(mx,my,[(1,24,41,0),(4,31,51,0),(10,31,52,0),(14,30,51,0)],rubber,.86)
+shell(mx,my,[(13,30,51,0),(16,30.7,51,0),(22,30,49,-1),(27,28,43,-4),
+             (31,25,37,-8),(35,21,29,-11),(38,14,19,-14),(39,7,9,-15),(39.3,2,2,-15)],graphite,.88)
+tube([(mx,my+y,z) for y,z in [(50,16),(47,22),(38,27),(29,31),(18,35),(6,37)]],.85,rubber)
+tube([(mx+x,my+8,37.1-.019*x*x) for x in range(-27,28)],.75,rubber)
+tube([(mx-3,my+23,33),(mx+3,my+23,33)],8,black,32)
+for i in range(18):
+    a=tau*i/18
+    tube([(mx-3,my+23+8*cos(a),33+8*sin(a)),(mx+3,my+23+8*cos(a),33+8*sin(a))],.54,keycap)
+for y in (-4,12):
+    box(mx-30,my+y,13,3,13,5,tin,1)
+box(mx,my,37,5,9,2,black,.9)
+box(mx,my-2,39,2,3,.4,aqua)
+tube([(mx,234,9),(-234,249,5),(-231,269,3),(-237,287,3),(-254,302,3),(-278,308,3),(-376,308,4)],1.65,black)
+# Two turned precision drivers with hex bits, knurled collets and rotating caps.
+for j,x in enumerate((-661,-613)):
+    y = -172+j*17
+    def shaft(start,end,r,m,n=24):
+        tube([(x,y+start,14),(x,y+end,14)],r,m,n)
+    shaft(0,9,1.65,rubber,6)
+    shaft(7,24,3.7,carbon,6)
+    shaft(22,93,4,steel)
+    shaft(23,27,4.4,black)
+    shaft(87,102,7.3,tin)
+    shaft(89,91,7.6,black)
+    for k in range(24):
+        a=k*tau/24
+        tube([(x+7*cos(a),y+93,14+7*sin(a)),(x+7*cos(a),y+101,14+7*sin(a))],.6,carbon,6)
+    shaft(102,198,11,graphite)
+    for a,b,r,m in [(102,105,10,tin),(105,112,13,accent),(112,145,12.4,rubber),
+                    (145,148,12.4,trim),(148,188,12,carbon),(188,194,11,black),
+                    (194,201,13,accent),(201,205,11,carbon)]:
+        shaft(a,b,r,m,40)
+    for k in range(8):
+        shaft(114+4*k,115+4*k,13,keycap)
+    for k in range(10):
+        a=k*tau/10
+        tube([(x+12*cos(a),y+151,14+12*sin(a)),(x+12*cos(a),y+184,14+12*sin(a))],1.3,graphite,8)
+    text(['PH2','PH1'][j],x,y+169,27.45,7,paper,pi/2)
+# Magnetic parts dish with brushed lip and countersunk fasteners.
+shell(-637,-292,[(1,47,47,0),(4,53,53,0),(12,57,57,0),(17,57.5,57.5,0),
+                (19,56,56,0),(19,54,54,0),(12,51,51,0),(7,45,45,0)],trim)
+cyl(-637,-292,7,45.5,1.8,graphite,.6,64)
+for r in (16,42,56):
+    tube([(-637+r*cos(a*tau/72),-292+r*sin(a*tau/72),19 if r>50 else 9) for a in range(73)],.68,steel if r>50 else carbon)
 for i in range(14):
     a=i*2.4
-    d=10+2.8*i
-    screw(-637+cos(a)*d,-292+sin(a)*d,10,5)
-for i in range(5):
-    tube([(600+i*8,-341,6),(600+i*8,-215,6),(612+i*8,-201,6),(643+i*8,-201,6)],3.3,tin)
-box(616,-276,0,54,39,13,orange,4)
-group('Pliers')
-for s in (-1,1):
-    tube([(639+s*14,-65,8),(639+s*5,-117,10),(639-s*22,-164,12)],6,tin)
-    tube([(639+s*22,-158,12),(639+s*31,-186,12),(639+s*29,-221,12),(639+s*25,-243,12)],11,black)
-    tube([(639+s*22,-154,12),(639+s*27,-169,12)],12,orange)
-screw(639,-128,14,9)
-for vertices, _, _ in parts['Pliers'][1].values():
-    vertices[:] = [(x,y+130,z) for x,y,z in vertices]
-# Parcel tray and storage drawers.
-group('Dispatch')
-box(287,268,0,752,258,11,carbon,5)
-box(287,268,10,740,246,4,black,1)
-for x in (-84,658):
-    box(x,268,10,7,254,28,carbon,2)
+    d=7+2.4*i
+    screw(-637+cos(a)*d,-292+sin(a)*d,9,5 if i%3 else 4)
+# Graduated Allen keys with a rubber carrier.
 for i in range(6):
-    box(23+i*105.6,268,14,2,240,1,carbon)
+    x = 593+i*10
+    y = -241+i*10
+    tube([(x,-336-i*6,7),(x,y-8,7),(x+1,y-4,7),(x+4,y-1,7),(x+8,y,7),(x+36+i*3,y,7)],2.1+i*.45,steel,6)
+    box(x,-279,9,9,47,6,graphite,2)
+    box(x,-268,15,8,19,.6,accent,.28)
+    text(str(i+2),x,-294,15.1,7,silk)
+group('Pliers')
+# Forged needle-nose halves, overlapping pivot, serrated jaws, dipped grips.
+for s in (-1,1):
+    outline = [(2,73),(6,73),(12,30),(15,18),(12,6),(25,-25),(16,-30),
+               (4,-12),(-11,-5),(-11,11),(-5,27)]
+    prism([(640+s*x,y) for x,y in outline][::-s],5,16+(s+1),tin,1)
+    for k in range(9):
+        box(640+s*(3+k*.32),66-k*4,18.1,4,1,.6,carbon)
+    grip = [(640+s*x,y,13) for x,y in [(20,-25),(26,-39),(31,-57),(34,-77),(33,-99),(29,-116)]]
+    tube(grip,11.5,graphite,24)
+    tube(grip[:2],13.5,accent,24)
+    tube([(x+s*5,y,z+9) for x,y,z in grip[1:]],3.7,accent,16)
+    for x,y,z in grip[-1:]:
+        egg(x,y,z,11.5,10,11.5,graphite)
+cyl(640,4,18,12,2,carbon,.8)
+cyl(640,4,20,9,2,polish,.8)
+screw(640,4,22,6)
+group('Dispatch')
+# A moulded picking tray. Shallow pockets, laminated part labels and metal grips.
+shell(287,268,[(0,368,121,0),(7,376,129,0),(15,375,128,0),(17,372,125,0),
+               (17,369,122,0),(10,365,118,0)],graphite,.12,96)
 for i, name in enumerate(['PSU','MB','CPU','FAN','GPU','RAM','SSD']):
-    text(name,-30+i*105.6,161,14.2,15,tin)
+    x = -30+i*105.6
+    shell(x,268,[(10,51,117,0),(13,51,117,0),(14,48,114,0)],pad,.19)
+    for y in range(191,369,9):
+        box(x,y,14,86,1,.35,graphite)
+    for s in [-1,1]:
+        box(x+s*46,269,14,1,177,1,carbon)
+    box(x,166,14,71,18,1.8,carbon,.8)
+    text(name,x,166,16,12,silk)
+    box(x,374,14,26,2,.8,mint)
+    text('0'+str(i+1),x,350,14.6,20,keycap)
 for i in range(9):
     x = -118+i*97
-    box(x,472,0,96,118,86,carbon,3)
-    box(x,410,6,89,9,74,black,2)
-    box(x,395,41,65,25,7,tin,2)
-    box(x,403,16,46,2,14,cream)
+    box(x,472,0,96,118,86,graphite,3)
+    box(x,410,6,89,9,74,carbon,2)
+    tube([(x-27,408,44),(x-27,392,44),(x-22,388,44),(x+22,388,44),(x+27,392,44),(x+27,408,44)],3,trim)
+    box(x,404,16,46,2,14,cream)
 # Folded corrugated carton with split lid, tape and label.
 group('Parcel')
 box(0,0,0,132,148,4,boxboard,1)
@@ -129,19 +234,31 @@ for x in (36,49):
     box(x,57,77.2,2,10,.1,cocoa)
     prism([(x-4,62),(x+4,62),(x,68)],77.2,77.4,cocoa)
 group('Vintik')
-box(0,0,29,97,66,65,white,22)
-box(0,-25,37,85,24,49,rubber,11)
-box(0,-2,3,62,47,30,orange,12)
+# Ceramic service bot. Concentric gimbals and a separate blinking LED assembly.
+egg(0,0,16,30,24,17,orange,.84)
 cyl(0,0,0,19,6,carbon,2)
+cyl(0,0,25,18,10,tin,1)
+egg(0,0,62,50,34,34,white,.68)
+egg(0,-21,62,44,16,25,carbon,.66)
+egg(0,-23,62,42.7,15.5,23.6,glass,.66)
+tube([(-23,-32,78),(-13,-33,79),(-4,-33,79)],.68,keycap)
 for s in (-1,1):
-    box(s*47,0,44,13,35,33,orange,6)
-    box(s*38,-3,8,13,26,23,white,6)
-    cyl(12*s,4,93,3,2,tin)
+    for x,r,m in [(43,20,graphite),(48,18,orange),(53,13,white),(56,7,carbon),(58,4,mint)]:
+        tube([(s*x,0,61),(s*(x+4),0,61)],r,m,48)
+    tube([(25*s,0,18),(36*s,0,17),(44*s,-6,28)],5,carbon,20)
+    egg(40*s,-5,22,8,10,14,white)
+    egg(38*s,-7,10,7,7,5,graphite)
+    for j in range(3):
+        box((8+j*4)*s,0,95,1.8,9,1.4,carbon,.6)
+for j in range(3):
+    egg((j-1)*6,-24,16,1.6,1.5,1.6,mint if j==0 else black)
 tube([(27,6,88),(34,6,112)],1.7,carbon)
-cyl(34,6,110,5,8,orange,3)
+egg(27,6,93,5,5,4,graphite)
+egg(34,6,112,5,5,5,orange)
 group('Eyes',(0,-38,62))
 for s in (-1,1):
-    box(s*17,-38,53,10,4,18,aqua,2)
+    egg(s*17,-39,62,5,2.1,9,aqua,.82)
+    egg(s*17-1,-41,66,1.65,1,1.65,white)
 group('PSU')
 box(0,0,0,150,140,86,black,3)
 cyl(0,0,86,62,1,carbon)
