@@ -164,7 +164,8 @@ func open_view(detail=false):
 	message.add_theme_constant_override("line_spacing",0)
 	w.panel(848,529,401,1,Color("405565"))
 	w.panel(0,665,818,55,Color("11212af5"))
-	w.txt(20,681,474,36,"ПКМ   Осмотр     Колесо   Масштаб     F   Сброс",16,w.PALE)
+	w.txt(16,681,321,36,"ПКМ   Обзор    Колесо   Зум    F   Сброс",14,w.PALE)
+	w.btn(330,670,142,"Периферия",w.rear.open,true)
 	if w.mounted[0]:
 		w.btn(482,670,154,"Память",w.modules.open.bind(w.RAM))
 		w.btn(646,670,154,"SSD M.2",w.modules.open.bind(w.SSD))

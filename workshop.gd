@@ -80,6 +80,7 @@ var transition := CanvasLayer.new()
 const Vintik = preload("res://vintik.gd")
 var options = preload("res://options.gd").new()
 var inside = preload("res://case_view.gd").new()
+var rear = preload("res://rear.gd").new()
 var modules = preload("res://modules.gd").new()
 var monitor_move: Tween
 var save_enabled := true
@@ -104,6 +105,8 @@ func _ready():
 	options.setup(self)
 	room.add_child(inside)
 	inside.setup(self)
+	room.add_child(rear)
+	rear.setup(self)
 	restore()
 	bench.changed.connect(sync_bench)
 	bench.leave.connect(back)
@@ -278,6 +281,7 @@ func save_game(slot=0):
 	data.saved = Time.get_datetime_string_from_system(false,true).left(16)
 	data.balance = balance()
 	data.modules = modules.snapshot()
+	data.rear = rear.snapshot()
 	data.power = inside.connected
 	data.polarity = inside.flipped
 	var path = slot_path(slot)
@@ -321,6 +325,8 @@ func read_save(slot):
 	for value in numbers:
 		if typeof(value) not in [TYPE_INT,TYPE_FLOAT] or not is_finite(value):
 			return {}
+	if data.has("rear") and not rear.valid_save(data.rear):
+		return {}
 	if count==TITLE.size() and not modules.valid_save(data.get("modules")):
 		return {}
 	if count>=6:
@@ -360,6 +366,7 @@ func restore(slot=0):
 				# Separate the old positions so they cannot block one another.
 				spots[i] = [Vector2(34,29),Vector2(25,270),Vector2(238,22),Vector2(244,249)][i]
 	modules.restore(data.modules if count==TITLE.size() else {})
+	rear.restore(data.get("rear",{}))
 	inside.restore(data.get("power",[]),data.get("polarity",[]))
 	progress = clampi(int(data.get("progress",0)),0,14)
 	prep = clampi(int(data.get("prep",0)),0,2)
@@ -398,6 +405,9 @@ func toggle_fullscreen():
 	window.mode = Window.MODE_WINDOWED if window.mode in [Window.MODE_FULLSCREEN,Window.MODE_EXCLUSIVE_FULLSCREEN] else Window.MODE_FULLSCREEN
 
 func desk():
+	if mode in ["rear","boot"]:
+		rear.leave()
+		blend_view()
 	if mode=="modules":
 		modules.leave()
 		blend_view()
@@ -760,6 +770,7 @@ func clear_work():
 	testing = false
 	placed.fill(SHOP)
 	modules.restore({})
+	rear.restore({})
 	progress = 0
 	prep = 0
 	watts = 300
@@ -892,6 +903,8 @@ func refund_gpu():
 		return
 	placed[GPU] = SHOP
 	mounted[GPU] = false
+	if rear.GPU_HDMI in rear.ports:
+		rear.ports[rear.ports.find(rear.GPU_HDMI)] = -1
 	inside.connected[3] = false
 	inside.connected[4] = false
 	inside.sync()
@@ -1077,7 +1090,7 @@ func guidance():
 			return "Кулер на месте. Установи блок питания в нижний отсек корпуса."
 		if inside.fault()!="":
 			return inside.fault()
-		return "Питание подключено. Нажми на блок питания и выбери нагрузку."
+		return "В корпусе открой «Периферия». Подключи монитор, клавиатуру и питание, затем включи ПК."
 	return "Нажми на корпус для осмотра. Кнопка «Плата и кулер» вернёт тебя к сокету."
 
 func refresh_message():
@@ -1203,6 +1216,12 @@ func _process(dt):
 		caption.position = Vector2(clampf(p.x-caption.size.x*.5,6,1274-caption.size.x),clampf(p.y-50,6,590))
 
 func _input(e):
+	if mode=="rear":
+		rear.handle(e)
+		return
+	if mode=="boot":
+		rear.bios.handle(e)
+		return
 	if e is InputEventKey and e.pressed and not e.echo and e.keycode==KEY_ESCAPE:
 		if mode=="settings":
 			options.close()
@@ -1337,15 +1356,15 @@ func diagnostics():
 	pulse.size = Vector2(1280,720)
 	pulse.color = Color.TRANSPARENT
 
-func fault():
+func fault(demand=load_w):
 	if progress<10 or progress==14:
 		return "Стенд не запустился. Сначала установи процессор и радиатор."
 	if inside.fault()!="":
 		return inside.fault()
 	if modules.fault()!="":
 		return modules.fault()
-	if load_w>watts:
-		return "Питание отключилось. Нагрузка %d Вт превысила мощность БП %d Вт. Сработала защита. Верни блок и выбери более мощный." % [load_w,watts]
+	if demand>watts:
+		return "Питание отключилось. Нагрузка %d Вт превысила мощность БП %d Вт. Сработала защита. Верни блок и выбери более мощный." % [demand,watts]
 	if progress==10:
 		return "Перегрев. Радиатор плохо прижат. Стенд отключился. На плате поочерёдно затяни оба винта."
 	if progress<13:
@@ -1414,6 +1433,7 @@ func refund():
 		return
 	placed[3] = SHOP
 	mounted[3] = false
+	rear.remove_supply()
 	for i in 5:
 		inside.connected[i] = false
 	inside.sync()

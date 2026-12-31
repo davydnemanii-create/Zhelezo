@@ -23,6 +23,16 @@ F11 переключает полноэкранный и оконный режи
 
 Порядок установки и характеристики сверены по [руководству MSI, стр. 28–31](https://download.msi.com/archive/mnu_exe/mb/PROB650M-AWIFI.pdf#page=30), [Kingston FURY Beast KF556C40BBK2-32](https://www.kingston.com/dataSheets/KF556C40BBK2-32.pdf) и [Kingston NV3 SNV3S/1000G](https://www.kingston.com/datasheets/SNV3S_en.pdf).
 
+## Периферия и BIOS
+
+Щёлкните по корпусу и выберите «Периферия». Колесо приближает разъёмы, F сбрасывает вид. Выберите кабель и порт по очереди или перетащите штекер. Снять его можно щелчком по разъёму или строке справа. Esc отменяет выбор.
+
+Кабель HDMI соединяет вход монитора с видеовыходом. Штекеры взаимозаменяемы. Для Ryzen 5 7600X игра моделирует встроенную графику, даже если стоит RTX. Подключите клавиатуру, мышь и при необходимости флешку к разным USB. Для проводной сети есть LAN. Подключите питание ПК с двух сторон и вилку монитора к фильтру. Нажмите три тумблера на моделях, чтобы перевести их в положение I. Для удобства размеры разъёмов, монитора и фильтра в этом ракурсе условные.
+
+На этапе POST нажмите Delete. Стрелки и Enter работают без игровой мыши. F10 и Enter сохраняют профиль памяти и загрузочный носитель с перезапуском. Esc отменяет подтверждение или выходит из BIOS без записи. Для новой системы выберите UEFI USB. Возврат к разъёмам выключает игровой ПК. Стенд внутри корпуса проверяет внутреннюю сборку отдельно от внешних кабелей.
+
+Справочные материалы приведены в [руководстве MSI](https://download.msi.com/archive/mnu_exe/mb/PROB650M-AWIFI.pdf#page=24), [описании Click BIOS](https://www.msi.com/Landing/msi-click-bios-intel-amd-motherboard), [спецификации AMD](https://www.amd.com/en/support/downloads/drivers.html/processors/ryzen/ryzen-7000-series/amd-ryzen-5-7600x.html) и [памятке Corsair](https://help.corsair.com/hc/en-us/articles/19653486491789-PSU-Corsair-PSU-FAQ).
+
 ## Проверка сборки
 
 Кабели прокладываются автоматически до отверстий в корпусе. Стенд требует основной ATX, CPU_PWR1, POWER SW и питание установленной видеокарты. Дополнительный CPU_PWR2 в этой симуляции не блокирует старт. Индикаторы не мешают запуску. Активность диска имитируется. При замене БП его кабели снимаются. В старых сохранениях подключите кабели один раз.
@@ -45,9 +55,11 @@ blender --background --factory-startup --python-exit-code 1 --python tools/room.
 blender --background --factory-startup --python-exit-code 1 --python tools/hardware.py
 blender --background --factory-startup --python-exit-code 1 --python tools/power.py
 blender --background --factory-startup --python-exit-code 1 --python tools/memory.py
+blender --background --factory-startup --python-exit-code 1 --python tools/rear.py
 godot --headless --import
 godot --headless --script res://tests/lesson.gd
 godot --headless --script res://tests/workshop.gd -- --test-workshop
+godot --headless --script res://tests/rear.gd -- --test-workshop
 godot --resolution 1920x1080 --script res://tests/views.gd
 godot --headless --export-release Windows build/Zhelezo.exe
 ```

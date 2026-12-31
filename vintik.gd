@@ -4,7 +4,13 @@ static func ask(query,context):
 	var q = query.to_lower()
 	var reply = context.advice
 	var target = ""
-	if "ssd" in q or "ссд" in q or "m.2" in q or "накопител" in q:
+	if "bios" in q or "биос" in q or "загруз" in q or "флеш" in q or "xmp" in q:
+		reply = "В «Периферии» подключи клавиатуру и нажми «Включить ПК». Во время проверки нажми Delete. В BIOS сверь память и диск. Для установки выбери UEFI USB и вставь флешку. F10 и Enter сохранят настройки."
+		target = "case"
+	elif "монитор" in q or "hdmi" in q or "перифер" in q or "клавиат" in q or "мыш" in q:
+		reply = "Открой корпус и выбери «Периферия». Подключи HDMI к монитору и видеокарте. Для встроенной графики есть HDMI платы. Клавиатура и мышь подключаются к свободным USB. Проверь обе вилки и три выключателя."
+		target = "case"
+	elif "ssd" in q or "ссд" in q or "m.2" in q or "накопител" in q:
 		reply = "Открой SSD M.2 в корпусе. Сними радиатор и плёнку с термопрокладки. Вставь накопитель под 30°, опусти его и поверни защёлку. Верни радиатор."
 		target = "ssd"
 	elif "озу" in q or "памят" in q or "ram" in q or "ddr" in q:
