@@ -75,20 +75,6 @@ accent = material('Ochre rubber','de7b29',.02,.58)
 glass = material('Smoked glass','0a1a23',.35,.16)
 pad = material('EVA foam','17222a',0,.83)
 mint = material('Mint polymer','52b8ae',.1)
-# Weighted foot, angled column, thin glass and a metal lower chin.
-shell(-440,286,[(0,110,53,0),(3,112,54,0),(8,107,50,0),(10,94,39,0)],carbon,.45)
-box(-440,290,8,39,28,131,graphite,8)
-group('Monitor',(-440,245,120))
-box(-440,254,24,362,25,192,graphite,11)
-box(-440,244,14,382,18,211,black,5)
-box(-440,235,23,373,3,198,screen,1)
-box(-440,234,13,380,4,10,carbon,1.6)
-box(-440,231.8,21,375,.6,.7,trim)
-box(-284,231,16,8,2,1.6,aqua)
-for j in range(5):
-    box(-343+j*9,232,16,4,2,1,tin)
-for j in range(47):
-    box(-599+j*6.9,244,224,4,7,1.2,rubber,.45)
 group('Tools')
 # 65% keyboard. Sculpted keycap tops and staggered rows in key units.
 shell(-440,178,[(0,143,45,0),(6,151,49,0),(11,150,49,0)],carbon,.14)
@@ -112,6 +98,9 @@ for j,row in enumerate(rows):
         x += span
 for i in range(3):
     cyl(-328+i*8,223,12,.95,1.6,mint if not i else tin)
+# Leave room for the independent monitor stand.
+for vertices, _, _ in parts['Tools'][1].values():
+    vertices[:] = [(x-10,131+(y-130)*.75,z) for x,y,z in vertices]
 # Split-top mouse with an arched palm rest, rubber grip, roller and thumb keys.
 mx,my = -235,183
 shell(mx,my,[(1,24,41,0),(4,31,51,0),(10,31,52,0),(14,30,51,0)],rubber,.86)
@@ -233,32 +222,57 @@ text('UP',43,44,77.2,12,cocoa)
 for x in (36,49):
     box(x,57,77.2,2,10,.1,cocoa)
     prism([(x-4,62),(x+4,62),(x,68)],77.2,77.4,cocoa)
+# Vintik: a floating inspection loupe with a ratchet crown and a folding driver.
+petrol = material('Marine lacquer','145364',.38,.26)
+honey = material('Amber enamel','f69920',.28,.26)
+lens = material('Optical coating','104154',.38,.16)
 group('Vintik')
-# Ceramic service bot. Concentric gimbals and a separate blinking LED assembly.
-egg(0,0,16,30,24,17,orange,.84)
-cyl(0,0,0,19,6,carbon,2)
-cyl(0,0,25,18,10,tin,1)
-egg(0,0,62,50,34,34,white,.68)
-egg(0,-21,62,44,16,25,carbon,.66)
-egg(0,-23,62,42.7,15.5,23.6,glass,.66)
-tube([(-23,-32,78),(-13,-33,79),(-4,-33,79)],.68,keycap)
-for s in (-1,1):
-    for x,r,m in [(43,20,graphite),(48,18,orange),(53,13,white),(56,7,carbon),(58,4,mint)]:
-        tube([(s*x,0,61),(s*(x+4),0,61)],r,m,48)
-    tube([(25*s,0,18),(36*s,0,17),(44*s,-6,28)],5,carbon,20)
-    egg(40*s,-5,22,8,10,14,white)
-    egg(38*s,-7,10,7,7,5,graphite)
-    for j in range(3):
-        box((8+j*4)*s,0,95,1.8,9,1.4,carbon,.6)
+egg(0,1,59,48,39,49,petrol)
+egg(0,4,64,49,38,46,honey)
+egg(0,1,48,45,37,37,graphite)
+
+
+def bezel(x,y,z,r,gauge,m):
+    tube([(x+r*cos(tau*j/64),y,z+r*sin(tau*j/64)) for j in range(65)],gauge,m)
+
+
+# Stepped brass lens, serrated knurling, counter-sunk face screws.
+for y,r,m in [(-17,45,carbon),(-23,43,trim),(-27,41,black),(-32,36,petrol),(-36,31,glass)]:
+    tube([(0,y+8,61),(0,y,61)],r,m,64)
+for r,y,m,th in [(42,-26,honey,3.2),(35,-32,trim,1.4),(30,-36,mint,1.8),(26,-39,black,3)]:
+    bezel(0,y,61,r,th,m)
+for j in range(28):
+    a=tau*j/28
+    tube([(r*cos(a),-28,61+r*sin(a)) for r in (37,42)],1.45,brass if j%7 else silk)
+egg(0,-35,61,26,9,26,lens)
+for j in range(8):
+    a = j*tau/8
+    tube([(22*cos(a),-41,61+22*sin(a)),(18*cos(a+.5),-43,61+18*sin(a+.5))],1.35,mint)
+# Pivoted radio aerial, cooling fins and a small drive motor.
+tube([(-20,0,95),(-34,0,123)],2.7,graphite)
+egg(-35,0,124,6,6,6,mint)
 for j in range(3):
-    egg((j-1)*6,-24,16,1.6,1.5,1.6,mint if j==0 else black)
-tube([(27,6,88),(34,6,112)],1.7,carbon)
-egg(27,6,93,5,5,4,graphite)
-egg(34,6,112,5,5,5,orange)
-group('Eyes',(0,-38,62))
+    box(11+j*6,1,106-j,3,18,4,graphite,1)
 for s in (-1,1):
-    egg(s*17,-39,62,5,2.1,9,aqua,.82)
-    egg(s*17-1,-41,66,1.65,1,1.65,white)
+    tube([(s*39,0,61),(s*52,0,61)],15,carbon,32)
+    tube([(s*50,0,61),(s*54,0,61)],12,trim,32)
+    tube([(s*52,0,61),(s*61,3,87)],5,petrol,24)
+    tube([(s*60,3,85),(s*62,4,93)],5.2,honey,24)
+    tube([(s*24,0,27),(s*45,-4,13),(s*58,-16,29)],5,trim,20)
+    egg(s*45,-4,13,8,8,8,graphite)
+    egg(s*58,-16,29,9,9,11,honey)
+for s in (-1,1):
+    tube([(-58+s*5,-16,33),(-58+s*10,-21,43),(-58+s*6,-25,49)],3,graphite)
+tube([(58,-17,29),(68,-21,55)],5,graphite,16)
+tube([(68,-21,55),(76,-24,77)],2.4,steel)
+tube([(76,-24,77),(78,-25,82)],1.7,black,6)
+for z,r,m in [(0,12,graphite),(3,16,mint),(6,20,carbon),(11,23,honey)]:
+    cyl(0,0,z,r,6,m,1.6)
+group('Eyes',(0,-46,61))
+egg(0,-44,61,16,4,16,black)
+bezel(0,-48,61,12,2.25,aqua)
+egg(-4,-49,66,4.5,1.5,4.5,white)
+egg(4,-49,58,1.8,1,1.8,aqua)
 group('PSU')
 box(0,0,0,150,140,86,black,3)
 cyl(0,0,86,62,1,carbon)
@@ -274,6 +288,9 @@ for s in (-1,1):
     tube([(-59,59*s,91),(59,-59*s,91)],1.1,tin)
     for k in (-1,1):
         screw(s*62,k*61,86,3)
+# Centre badge above the cross-brace carries the actual wattage.
+cyl(0,0,92.1,18,1.2,tin,.4,48)
+cyl(0,0,93.3,16.5,.5,graphite,.2,48)
 for x in range(-68,5,6):
     for z in range(9,80,6):
         box(x,-70,z,4,1,4,carbon)

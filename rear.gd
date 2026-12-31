@@ -348,7 +348,7 @@ func connect_at(p):
 			if i in [VIDEO,DISPLAY] and ports[VIDEO]>=0 and ports[DISPLAY]>=0 and MON_HDMI not in ports:
 				message.text = "Оба конца HDMI в компьютере. Вход монитора остался свободным."
 			elif p==BOARD_HDMI and available(GPU_HDMI):
-				message.text += " Сигнал пойдёт со встроенной графики Ryzen. Для выхода RTX переставь HDMI в разъём ниже."
+				message.text += " Сигнал пойдёт со встроенной графики Ryzen. Для вывода через видеокарту переставь HDMI в разъём ниже."
 			w.save_game()
 			sync()
 			if not w.options.reduced:

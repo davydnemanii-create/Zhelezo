@@ -45,6 +45,40 @@ func make_product(i,item):
 		item.add_child(drive)
 		drive.position.x = .04
 
+func finish_product(i,holder,spec):
+	for part in holder.get_children():
+		finish_part(i,part,spec)
+
+func finish_rig():
+	for j in 5:
+		finish_part(w.RAM,rig.get_node("Stick%d"%j),w.entry(w.RAM))
+	finish_part(w.SSD,rig.get_node("Drive"),w.entry(w.SSD))
+
+func finish_part(i,part,spec):
+	if part.get_meta("variant","")==spec.name:
+		return
+	part.set_meta("variant",spec.name)
+	var colors = {}
+	if i==w.RAM:
+		var tint = {5200:"a0acb6",5600:"527187",6000:"865076",6400:"bd8254"}
+		colors["Sandblasted aluminium"] = tint[int(spec.rate)]
+		colors["Chamfer"] = "ffcc81" if spec.cl<=32 else "c5d8dc"
+		var stamp = "%d GB   /   %d" % [spec.gb/2,spec.rate]
+		w.marking(part,stamp,Vector3(.0036,.0225,0),3.2,Color.WHITE)
+		part.get_node("Marking").basis = Basis(Vector3.FORWARD,Vector3.UP,Vector3.RIGHT)
+	else:
+		var samsung = spec.name.begins_with("Samsung")
+		colors["NVMe solder mask"] = "222324" if samsung else ("114572" if spec.gen==4 else "164944")
+		colors["Drive label"] = "35383c" if samsung else "e3ebed"
+		var stamp = spec.short.replace(" · ","\n")
+		w.marking(part,stamp,Vector3(-.0265,.0025,0),2.24 if stamp.length()>20 else 3.0,Color.WHITE if samsung else Color("142530"))
+	for j in part.mesh.get_surface_count():
+		var mat = part.mesh.surface_get_material(j)
+		if colors.has(mat.resource_name):
+			var copy = mat.duplicate()
+			copy.albedo_color = Color(colors[mat.resource_name])
+			part.set_surface_override_material(j,copy)
+
 func attach():
 	rig.reparent(w.objects[0],false)
 	for key in ["Latch","Stick","Bolt"]:

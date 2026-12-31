@@ -141,7 +141,7 @@ func firmware():
 	line(482,"Ethernet","Кабель подключён" if rear.ports[rear.NETWORK]>=0 else "Кабель отключён")
 	var info = w.modules.pairing()+"  "+w.modules.drive_status()
 	if onboard:
-		info = "Монитор подключён к плате. Для вывода через RTX переставь HDMI в видеокарту."
+		info = "Монитор подключён к плате. Для вывода через видеокарту переставь HDMI в неё."
 	w.txt(65,536,607,72,info,15,w.GOLD if onboard else TEXT)
 	w.txt(751,125,455,40,"Параметры запуска",22,MINT,true)
 	option(0,184,"Профиль памяти","A-XMP 1    /    %d МТ/с" % w.entry(w.RAM).rate if draft_profile else "Auto    /    4800 МТ/с")

@@ -175,7 +175,7 @@ for side in range(4):
 prism([(-19.7,15.9),(-15.9,19.7),(-19.7,19.7)],5.15,5.21,gold)
 text('AMD   /   AM5',0,9,7.54,2.34,carbon)
 text('RYZEN',0,1,7.54,6.5,carbon)
-text('LGA   1718',1,-7,7.54,1.63,carbon)
+# The CPU model is engraved at runtime for the selected AM5 chip.
 text('DESKTOP PROCESSOR',1,-9,7.54,1.11,carbon)
 for i in range(12):
     for j in range(12):

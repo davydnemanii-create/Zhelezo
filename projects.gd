@@ -176,6 +176,8 @@ func issues():
 		result.append("Видеокарта, её питание и выход")
 	if active in [2,5,6] and (w.modules.slots[1]!=w.modules.SEATED or w.modules.slots[3]!=w.modules.SEATED):
 		result.append("Два канала памяти")
+	if active in [5,6] and w.radeon_card():
+		result.append("Заказчик выбрал GeForce RTX")
 	if active==5 and w.entry(w.GPU).ram<12:
 		result.append("Объём видеопамяти")
 	if active==5 and w.modules.capacity()<32:
@@ -195,7 +197,7 @@ func issues():
 		result.append("Загрузка установленной Windows")
 	if os_pc.data.update!=3:
 		result.append("Обновления")
-	if os_pc.data.packages[0]!=2 or os_pc.data.packages[1 if r.onboard() else 2]!=2:
+	if os_pc.data.packages[0]!=2 or os_pc.data.packages[os_pc.graphics_driver()]!=2:
 		result.append("Драйверы чипсета и графики")
 	for app in job.apps:
 		if os_pc.data.packages[int(app)]!=2:

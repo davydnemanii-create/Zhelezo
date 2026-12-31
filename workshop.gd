@@ -85,6 +85,7 @@ var projects = preload("res://projects.gd").new()
 var rear = preload("res://rear.gd").new()
 var modules = preload("res://modules.gd").new()
 var monitor_move: Tween
+var terminal = preload("res://desk_monitor.gd").new()
 var save_enabled := true
 var previous_mode := ""
 var answer: Label
@@ -135,26 +136,22 @@ func setup_room():
 		lamp.light_angular_distance = 3
 		lamp.light_energy = 1.5 if dir.x<0 else .53
 		lamp.light_color = Color("ffe8c6") if dir.x<0 else Color("cceaff")
-	for obj in [set3d.Desk,set3d.Monitor,set3d.Eyes]:
+	for obj in [set3d.Desk,set3d.Eyes]:
 		for i in obj.mesh.get_surface_count():
 			var base = obj.mesh.surface_get_material(i)
 			if base.resource_name=="Oiled oak":
 				var shader := ShaderMaterial.new()
 				shader.shader = preload("res://oak.gdshader")
 				obj.set_surface_override_material(i,shader)
-			elif base.resource_name in ["LED","LCD"]:
+			elif base.resource_name=="LED":
 				var mat = base.duplicate()
 				mat.emission_enabled = true
-				mat.emission = Color("4affcb") if base.resource_name=="LED" else Color("193943")
+				mat.emission = Color("4affcb")
 				obj.set_surface_override_material(i,mat)
-	set3d.Monitor.rotation.x = -.59
-	set3d.Monitor.scale.y = .9
-	set3d.Monitor.position.y += .001
-	letter(set3d.Monitor,"Магазин",Vector3(0,.038,.016),36,GOLD)
-	letter(set3d.Monitor,"Комплектующие для ПК",Vector3(0,.002,.016),19,Color.WHITE)
-	letter(set3d.Monitor,"Открыть каталог",Vector3(0,-.051,.016),21,Color("80e6d2"))
-	set3d.Vintik.position = Vector3(-.159,.05,-.205)
-	set3d.Vintik.rotation.x = -.5
+	furniture.add_child(terminal)
+	terminal.setup(self)
+	set3d.Vintik.position = Vector3(-.171,.05,-.205)
+	set3d.Vintik.rotation.x = -.58
 	set3d.Eyes.reparent(set3d.Vintik,false)
 	for lid in [set3d.LeftLid,set3d.RightLid,set3d.Seal]:
 		lid.reparent(set3d.Parcel,false)
@@ -221,6 +218,23 @@ func letter(parent,value,where,size,tint,angle=0.0):
 	l.rotation.x = angle
 	l.double_sided = false
 
+func marking(part,value,point,mm,color):
+	var label = part.get_node_or_null("Marking")
+	if not label:
+		letter(part,"",point,24,color,-PI/2)
+		label = part.get_child(-1)
+		label.name = "Marking"
+		label.pixel_size = mm*.001/48.
+	label.text = value
+	label.modulate = color
+
+func cpu_stamp(part,spec):
+	marking(part,spec.short.get_slice(" ",2),Vector3(.001,.0076,.006),2.45,Color("313336"))
+
+func supply_style(part,spec):
+	part.scale.z = spec.depth/140.
+	marking(part,"%d W"%spec.watts,Vector3(0,.094,0),6.8,Color("96eff1") if spec.depth==150 else GOLD)
+
 func socket_offset(v):
 	return [Vector3(63.5,0,78.5),Vector3(70,0,103.5)][int(Catalog.entry(CASE,v).layout)]
 
@@ -235,6 +249,9 @@ func price(i):
 
 func product_name(i):
 	return entry(i).name
+
+func radeon_card():
+	return mounted[GPU] and entry(GPU).get("radeon",false)
 
 func fits(v):
 	return Catalog.entry(GPU,v).length<=entry(CASE).limit
@@ -423,6 +440,7 @@ func desk():
 		modules.leave()
 		blend_view()
 	var retreat = mode=="inspect" and not inside.animating
+	terminal.turning = false
 	if monitor_move:
 		monitor_move.kill()
 	inside.leave()
@@ -555,7 +573,12 @@ func arrange():
 	bench.lesson.parts[2] = product_name(2)
 	cooler_style(bench.parts.Tower,bench.parts.Fan,entry(2))
 	cooler_style(objects[2].get_node("Tower"),objects[2].get_node("Fan"),entry(2))
-	objects[3].get_child(0).scale.z = entry(3).depth/140.
+	supply_style(objects[3].get_child(0),entry(3))
+	cpu_stamp(bench.parts.CPU,entry(1))
+	cpu_stamp(objects[1].get_child(0),entry(1))
+	for i in [RAM,SSD]:
+		modules.finish_product(i,objects[i],entry(i))
+	modules.finish_rig()
 	inside.sync()
 	modules.sync()
 	for i in TITLE.size():
@@ -829,6 +852,8 @@ func clear_work():
 func approach_monitor():
 	if mode!="desk" or dragging>=0:
 		return
+	terminal.powered = true
+	terminal.update_screen(Vector2(-1,-1))
 	if options.reduced:
 		storefront()
 		return
@@ -836,8 +861,9 @@ func approach_monitor():
 	inside.stop_flight()
 	layer.hide()
 	monitor_move = create_tween().set_parallel().set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
-	monitor_move.tween_property(camera,"position",set3d.Monitor.global_position+Vector3(0,1260,1000),.52)
-	monitor_move.tween_property(camera,"size",222.,.52)
+	var view = terminal.face.global_basis.orthonormalized()
+	monitor_move.tween_property(camera,"transform",Transform3D(view,terminal.face.global_position+view.z*1200.),.52)
+	monitor_move.tween_property(camera,"size",183.,.52)
 	monitor_move.chain().tween_callback(storefront)
 
 func storefront():
@@ -857,9 +883,11 @@ func show_options(i):
 		var small = stock[i].get_child(pair_start(i)+k).duplicate()
 		swatches.add_child(small)
 		small.show()
-		small.rotation = Vector3(.25,-.38,0) if i==CASE else Vector3(.38,.05,0)
-		small.scale = Vector3.ONE*(180. if i==CASE else 610.)
-		small.position = Vector3(-471+300*k,0,286)
+		small.rotation = Vector3(.38,.05,0)
+		if i==CASE:
+			small.basis = Basis(Vector3.RIGHT,-.64)*Basis(Vector3.UP,-.71)*Basis(Vector3.RIGHT,PI/2)
+		small.scale = Vector3.ONE*(168. if i==CASE else 610.)
+		small.position = Vector3(-471+300*k,0,273 if i==CASE else 286)
 		if i==CASE:
 			small.get_node("Base%d"%(pair_start(i)+k)).show()
 
@@ -887,21 +915,28 @@ func show_product(i,v=-1):
 		stock[j].visible = i==j
 	preview = stock[i]
 	spin = Vector2.ZERO
-	preview.scale = Vector3.ONE*[1460,7600,2070,2060,620,1430,3550,6050][i]
-	preview.position = Vector3(-327,[48,0,-128,-72,-34,0,0,0][i],0)
-	preview.rotation = Vector3(.14 if i==CASE else 0.,[.18,.15,-1.1,.41,-.39,.17,1.23,.19][i],0)
+	preview.scale = Vector3.ONE*[1460,7600,2070,1790,575,1430,3550,6050][i]
+	preview.position = Vector3(-327,[48,0,-128,-92,0,0,0,0][i],0)
+	if i==CASE:
+		preview.rotation_order = EULER_ORDER_XYZ
+	preview.rotation = Vector3(-.64 if i==CASE else 0.,[.18,.15,-1.1,.41,-.71,.17,-1.36,.19][i],0)
 	spin = Vector2(preview.rotation.y,preview.rotation.x)
 	preview.rotation.y -= .18
 	var item = Catalog.entry(i,viewing)
 	if i==2:
 		cooler_style(preview.get_node("Tower"),preview.get_node("Fan"),item)
 	if i==3:
-		preview.get_child(0).scale.z = item.depth/140.
+		supply_style(preview.get_child(0),item)
+	if i==1:
+		cpu_stamp(preview.get_child(0),item)
+	if i in [RAM,SSD]:
+		modules.finish_product(i,preview,item)
 	if i in [CASE,GPU]:
 		for k in preview.get_child_count():
 			var option = preview.get_child(k)
 			option.visible = viewing==k
 			if i==CASE:
+				option.rotation.x = PI/2
 				option.get_node("Base%d"%k).show()
 	show_options(i)
 	panel(0,0,1280,78,SHELL)
@@ -937,6 +972,9 @@ func show_product(i,v=-1):
 			panel(673,y+36,3,34,GOLD)
 			txt(686,y+31,557,49,row[2],15,PALE)
 		y += 81
+	if i==CASE:
+		var trim = ["Арктика   /   Бирюзовые кольца","Сакура   /   Белая эмаль и розовый свет","Спектр   /   Три вентилятора и градиент","Орех   /   Дерево и янтарный свет"][viewing]
+		txt(673,526,565,50,"Моддинг мастерской    ·    "+trim,16,Color("88e6d2"),true)
 	var notice = "Заказ доставят в мастерскую." if placed[i]==SHOP else "У тебя · "+product_name(i)+"   /   "+status(i)
 	if placed[i]==SHOP and not projects.exam():
 		if i==2 and placed[CASE]!=SHOP:
@@ -1285,9 +1323,9 @@ func pick(p):
 			if Rect2(mid-ext,ext*2).has_point(p):
 				return GPU
 		return 0 if mounted[0] else CASE
-	if Rect2(69,0,350,172).has_point(p):
+	if terminal.region(p)>=0:
 		return MONITOR
-	if Rect2(433,66,127,166).has_point(p):
+	if Rect2(419,37,143,156).has_point(p):
 		return ROBOT
 	if Rect2(558,43,682,186).has_point(p):
 		return TRAY_AREA
@@ -1302,11 +1340,14 @@ func _process(dt):
 		run_load(dt)
 	deliver()
 	if mode=="desk":
-		set3d.Vintik.position = Vector3(-.159,.05+(.0 if options.reduced else sin(tick*2.9)*.005),-.205)
+		set3d.Vintik.position = Vector3(-.171,.05+(.0 if options.reduced else sin(tick*2.9)*.005),-.205)
 		set3d.Vintik.rotation.y = 0. if options.reduced else .13*sin(tick*1.8)
-		set3d.Eyes.scale.z = .1 if fmod(tick,4.3)<.13 else 1.
+		var target = (get_viewport().get_mouse_position()-camera.unproject_position(set3d.Vintik.global_position)).limit_length(260.)/260.
+		set3d.Eyes.position = Vector3(target.x*.006,.061-target.y*.006,.046) if not options.reduced else Vector3(0,.061,.046)
+		set3d.Eyes.scale.y = .09 if not options.reduced and fmod(tick,4.3)<.13 else 1.
 		refresh_message()
 		var p = get_viewport().get_mouse_position()
+		terminal.update_screen(p)
 		picked = pick(p)
 		caption.visible = (picked>=0 and picked!=MONITOR) or dragging>=0
 		if dragging<0:
@@ -1358,7 +1399,7 @@ func _input(e):
 	if mode=="shop" and e is InputEventMouseMotion and e.button_mask&MOUSE_BUTTON_MASK_LEFT and e.position.x<640:
 		spin.x += e.relative.x*.012
 		spin.y = clampf(spin.y+e.relative.y*.012,-PI,PI)
-	if mode!="desk":
+	if mode!="desk" or terminal.drag(e):
 		return
 	if e is InputEventMouseMotion and dragging>=0:
 		if e.position.distance_to(origin)<7:
@@ -1380,7 +1421,7 @@ func _input(e):
 	if e.pressed:
 		var i = pick(p)
 		match i:
-			MONITOR: approach_monitor()
+			MONITOR: terminal.click(p)
 			ROBOT: chat()
 			TRAY_AREA: collect()
 			0,1,2,3,4,5,RAM,SSD:

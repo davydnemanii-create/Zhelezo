@@ -127,6 +127,20 @@ func start():
 	check("нет встроенной" in r.signal_fault(),"No iGPU")
 	r.ports[r.DISPLAY] = r.GPU_HDMI
 	check(r.signal_fault()=="","Use discrete output")
+	w.choices[w.GPU] = 27
+	w.rear.bios.start()
+	w.rear.bios.phase = w.rear.bios.SYSTEM
+	pc.desktop(1)
+	check(pc.graphics_driver()==1 and w.radeon_card(),"Discrete Radeon uses AMD driver")
+	pc.package(2)
+	pc.package(2)
+	check(pc.data.packages[2]!=2,"Nvidia installer rejects Radeon")
+	pc.package(1)
+	pc.package(1)
+	check(pc.data.packages[1]==2,"Install AMD driver without integrated graphics")
+	w.projects.set_active(6)
+	check("Заказчик выбрал GeForce RTX" in w.projects.issues(),"Respect requested GPU brand")
+	w.projects.set_active(0)
 	w.desk()
 	await snap("catalog-rig")
 	print("Catalog products: ",total," / failures: ",errors)

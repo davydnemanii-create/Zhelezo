@@ -75,8 +75,7 @@ for i in range(76):
 box(-43,0,2.2,59,18,.1,paper,.04)
 box(-63,0,2.3,18,17,.05,navy)
 text('M.2',-63,0,2.36,5,paper)
-text('SSD',-26,2,2.36,8,navy)
-text('M.2 2280    /    NVMe',-30,-5,2.36,2.1,black)
+# Variable model and capacity are printed by Godot on the vacant label.
 for i in range(30):
     box(-52+i*.44,0,2.3,rng.uniform(.09,.38),14,.035,black)
 group('Shield')

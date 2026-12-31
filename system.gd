@@ -78,6 +78,9 @@ func stop():
 func online():
 	return rear.ports[rear.NETWORK]>=0 or (w.entry(0).wifi and data.wifi)
 
+func graphics_driver():
+	return 1 if rear.onboard() or w.radeon_card() else 2
+
 func media():
 	return rear.ports[rear.MEDIA]>=0
 
@@ -260,11 +263,11 @@ func package(i):
 				return
 			data.packages[i] = 1
 		1:
-			if i==1 and w.entry(1).graphics=="":
+			if i==1 and w.entry(1).graphics=="" and not w.radeon_card():
 				note.text = "У процессора нет встроенной графики Radeon. Выбери драйвер видеокарты."
 				return
-			if i==2 and not w.mounted[w.GPU]:
-				note.text = "Установщик NVIDIA не нашёл GeForce. В этой сборке есть встроенная графика Radeon."
+			if i==2 and (not w.mounted[w.GPU] or w.radeon_card()):
+				note.text = "Установщик NVIDIA не нашёл GeForce. Для графики AMD выбери пакет Radeon."
 				return
 			data.packages[i] = 2
 		2:
@@ -321,7 +324,7 @@ func launch(index):
 	if index>=4 and not running[3]:
 		note.text = "Для запуска игры нужен работающий Steam."
 		return
-	if index in [2,4,5] and data.packages[1 if rear.onboard() else 2]!=2:
+	if index in [2,4,5] and data.packages[graphics_driver()]!=2:
 		note.text = "В симуляторе для 3D нужен драйвер активной графики. Открой «Драйверы»."
 		return
 	if index in [2,4,5]:
