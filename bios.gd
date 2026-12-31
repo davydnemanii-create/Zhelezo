@@ -8,7 +8,8 @@ const CARD = Color("142535")
 const MINT = Color("7aebcf")
 const TEXT = Color("b8cad9")
 const DELAY = 5.
-enum { DARK, POST, SETUP, CONFIRM, RESULT }
+enum { DARK, POST, SETUP, CONFIRM, RESULT, SYSTEM }
+var system = preload("res://system.gd").new()
 var w
 var rear
 var phase = DARK
@@ -26,6 +27,8 @@ var checks: Label
 func setup(game,panel):
 	w = game
 	rear = panel
+	add_child(system)
+	system.setup(w,self)
 
 func has_ssd():
 	return w.modules.stage>=w.modules.LOCKED
@@ -49,6 +52,7 @@ func base():
 	notice.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 
 func start():
+	system.stop()
 	w.mode = "boot"
 	elapsed = 0.
 	cursor = 0
@@ -198,25 +202,30 @@ func discard():
 	result()
 
 func result():
+	var found = usb and rear.ports[rear.MEDIA]>=0
+	if found or (has_ssd() and system.data.step==system.FINISHED):
+		system.boot(found)
+		return
 	phase = RESULT
 	base()
-	var found = usb and rear.ports[rear.MEDIA]>=0
 	w.txt(88,91,1070,40,"UEFI    /    "+("USB" if usb else "NVMe"),20,MINT,true)
-	var headline = "Установочная флешка загружена" if found else "Нет загрузочного устройства"
-	w.txt(85,157,1115,90,headline,38,Color.WHITE,true)
+	w.txt(85,157,1115,90,"Нет загрузочного устройства",38,Color.WHITE,true)
 	var reason = "SSD пуст. Подключи установочную флешку, войди в BIOS и выбери UEFI USB."
 	if not has_ssd():
 		reason = "Накопитель M.2 не обнаружен. Проверь разъём и защёлку SSD."
+	elif system.data.step>0:
+		reason = "Установка прервана. Загрузись с флешки, чтобы продолжить."
 	if usb and not found:
 		reason = "В BIOS выбран USB, но флешка не подключена. Вставь её в свободный USB-порт."
-	elif found and has_ssd():
-		reason = "Установщик видит "+w.product_name(w.SSD)+". Система ещё не установлена. На этом первый запуск завершён."
 	w.txt(89,271,1000,135,reason,24,TEXT)
 	w.txt(89,459,1040,95,"DDR5   /   %d МТ/с      ·      "%[5600 if xmp else 4800]+output(),19,MINT,true)
 	w.btn(1024,659,226,"Перезапуск",start,true)
 	notice.text = "Чтобы вернуться в BIOS, перезапусти компьютер и нажми Delete."
 
 func handle(e):
+	if phase==SYSTEM:
+		system.handle(e)
+		return
 	if not e is InputEventKey or not e.pressed or e.echo:
 		return
 	var key = e.keycode

@@ -78,9 +78,11 @@ func onboard():
 	return BOARD_HDMI in ports
 
 func snapshot():
-	return {"ports":ports,"switches":switches,"xmp":bios.xmp,"usb":bios.usb}
+	return {"ports":ports,"switches":switches,"xmp":bios.xmp,"usb":bios.usb,"system":bios.system.data}
 
 func valid_save(data):
+	if data is Dictionary and data.has("system") and not bios.system.valid_save(data.system):
+		return false
 	if not data is Dictionary or not data.get("xmp") is bool or not data.get("usb") is bool:
 		return false
 	if not data.get("ports") is Array or data.ports.size()!=ports.size() or not data.get("switches") is Array or data.switches.size()!=3:
@@ -97,6 +99,7 @@ func valid_save(data):
 	return true
 
 func restore(data):
+	bios.system.restore(data.get("system",{}))
 	ports.fill(-1)
 	switches.fill(false)
 	bios.xmp = data.get("xmp",false)
@@ -134,6 +137,7 @@ func open(note=""):
 		return
 	w.inside.leave()
 	if w.mode=="boot":
+		bios.system.stop()
 		w.blend_view()
 	w.mode = "rear"
 	w.new_layer()

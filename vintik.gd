@@ -4,7 +4,10 @@ static func ask(query,context):
 	var q = query.to_lower()
 	var reply = context.advice
 	var target = ""
-	if "bios" in q or "биос" in q or "загруз" in q or "флеш" in q or "xmp" in q:
+	if "windows" in q or "винд" in q or "драйвер" in q or "обновлен" in q:
+		reply = "Загрузись с флешки, выбери SSD и запусти установку. После перезапуска в BIOS выбери SSD. Для драйверов и обновлений нужен Ethernet. Сверяй адрес сайта с производителем оборудования."
+		target = "ssd"
+	elif "bios" in q or "биос" in q or "загруз" in q or "флеш" in q or "xmp" in q:
 		reply = "В «Периферии» подключи клавиатуру и нажми «Включить ПК». Во время проверки нажми Delete. В BIOS сверь память и диск. Для установки выбери UEFI USB и вставь флешку. F10 и Enter сохранят настройки."
 		target = "case"
 	elif "монитор" in q or "hdmi" in q or "перифер" in q or "клавиат" in q or "мыш" in q:
