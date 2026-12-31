@@ -20,6 +20,8 @@ const FREE_LEFT = -130.
 const TOOLBAR_Y = 636
 var choices := [0,0,0,0,0,0,0,0]
 var viewing := 0
+var walk = preload("res://walk.gd").new(self)
+var thermal = preload("res://thermal.gd").new(self)
 var cooling = preload("res://cooling.gd").new(self)
 var models = preload("res://catalog_view.gd").new(self)
 var mounted := [false,false,false,false,false,false,false,false]
@@ -138,6 +140,7 @@ func setup_room():
 		lamp.light_angular_distance = 3
 		lamp.light_energy = 1.5 if dir.x<0 else .53
 		lamp.light_color = Color("ffe8c6") if dir.x<0 else Color("cceaff")
+	walk.setup()
 	set3d.Studio.hide()
 	letter(set3d.Studio,"BIOSed",Vector3(.17,.92,-1.315),285,Color.WHITE)
 	var emblem = Sprite3D.new()
@@ -147,7 +150,7 @@ func setup_room():
 	emblem.pixel_size = .00057
 	emblem.position = Vector3(-.59,.92,-1.312)
 	set3d.Studio.add_child(emblem)
-	for obj in [set3d.Desk,set3d.Eyes,set3d.Studio]:
+	for obj in [set3d.Desk,set3d.Eyes,set3d.Studio,set3d.WalkShell]:
 		for i in obj.mesh.get_surface_count():
 			var base = obj.mesh.surface_get_material(i)
 			if base.resource_name=="Oiled oak":
@@ -175,6 +178,7 @@ func setup_room():
 	for i in TITLE.size():
 		var parcel = set3d.Parcel.duplicate()
 		furniture.add_child(parcel)
+		letter(parcel,IDS[i].to_upper(),Vector3(.0,.037,.075),23,Color("392215"))
 		letter(parcel.get_node("Seal"),["MB","CPU","FAN","PSU","CASE","GPU","RAM","SSD"][i],Vector3(.038,.079,.006),15,Color("392215"),-PI/2)
 		pack.append(parcel)
 		var item := Node3D.new()
@@ -335,6 +339,7 @@ func save_game(slot=0):
 	data.balance = balance()
 	data.modules = modules.snapshot()
 	data.cooling = cooling.state
+	data.thermal = thermal.snapshot()
 	data.rear = rear.snapshot()
 	data.project = projects.snapshot()
 	data.power = inside.connected
@@ -380,6 +385,8 @@ func read_save(slot):
 	for value in numbers:
 		if typeof(value) not in [TYPE_INT,TYPE_FLOAT] or not is_finite(value):
 			return {}
+	if data.has("thermal") and not thermal.valid(data.thermal):
+		return {}
 	if data.has("project") and not projects.valid(data.project):
 		return {}
 	if slot>=projects.SHELF and (not data.has("project") or int(data.project.active)!=slot-projects.SHELF):
@@ -404,6 +411,7 @@ func restore(slot=0):
 	if data.is_empty():
 		return false
 	clear_work()
+	thermal.restore(data.get("thermal",thermal.DEFAULT))
 	var count = data.items.size()
 	for i in count:
 		placed[i] = clampi(int(data.items[i]),SHOP,LOOSE)
@@ -500,6 +508,9 @@ func studio():
 	panel(0,0,1280,65,SHELL)
 	brand(24,14)
 	txt(207,20,370,40,"Мастерская",19,PALE,true)
+	btn(841,12,236,"Свободный обзор",func():
+		desk()
+		walk.enter(),true)
 	btn(1097,12,155,"К столу",desk)
 	btn(110,307,210,"Сборки и заказы",station.bind(0))
 	btn(967,307,222,"Забрать посылку",station.bind(1))
@@ -525,6 +536,9 @@ func station(index):
 				show_product(CASE)
 
 func desk():
+	if mode=="walk":
+		walk.leave()
+		blend_view()
 	if studio_flight:
 		studio_flight.kill()
 	if mode in ["studio","cooling","test"]:
@@ -573,7 +587,7 @@ func desk():
 	panel(468,655,1,46,Color("343c39"))
 	panel(560,0,720,56,SHELL)
 	brand(580,9)
-	btn(855,7,151,"Комната",studio)
+	btn(855,7,151,"Комната",walk.enter)
 	btn(1017,7,247,"Сборки и заказы",projects.show_list)
 	var ask = btn(488,657,124,"Винтик",chat)
 	ask.disabled = projects.exam()
@@ -954,6 +968,7 @@ func apply_slot(action,slot):
 		say("Загружена сборка из ячейки %d." % slot)
 
 func clear_work():
+	thermal.restore()
 	cooling.reset()
 	working = false
 	inside.restore([])
@@ -1221,8 +1236,10 @@ func deliver():
 			arrived.append(i)
 	if not arrived.is_empty():
 		save_game()
-		if mode=="studio":
+		if mode in ["studio","walk"]:
 			arrange()
+			if mode=="walk":
+				walk.place_orders()
 		elif mode=="desk" and dragging==-1:
 			desk()
 			for i in arrived:
@@ -1496,12 +1513,25 @@ func pick(p):
 
 func _process(dt):
 	tick += dt
+	if mode=="walk":
+		walk.update(dt)
+	if mode=="test":
+		if testing:
+			run_load(dt)
+		else:
+			heat_test(dt)
+		thermal.update_meter(dt)
+	elif mode=="boot":
+		var os_pc = rear.bios.system
+		thermal.advance(dt,true,os_pc.cpu_usage()*.01,os_pc.gpu_usage())
+		if thermal.tripped:
+			rear.open(thermal.shutdown_note())
+	else:
+		thermal.advance(dt,false,0.,0.)
 	cooling.animate(dt)
 	if mode=="shop":
 		preview.rotation.y = lerp_angle(preview.rotation.y,spin.x,1.-exp(-14*dt))
 		preview.rotation.x = lerp_angle(preview.rotation.x,spin.y,1.-exp(-14*dt))
-	if mode=="test" and testing:
-		run_load(dt)
 	deliver()
 	if mode=="desk":
 		set3d.Vintik.position = Vector3(-.171,.05+(.0 if options.reduced else sin(tick*2.9)*.005),-.205)
@@ -1525,7 +1555,14 @@ func _process(dt):
 			p = Vector2(drop_guide.get_rect().get_center().x,drop_guide.position.y+10)
 		caption.position = Vector2(clampf(p.x-caption.size.x*.5,6,1274-caption.size.x),clampf(p.y-50,6,590))
 
+func _notification(what):
+	if what==NOTIFICATION_APPLICATION_FOCUS_OUT and mode=="walk":
+		desk()
+
 func _input(e):
+	if mode=="walk":
+		walk.handle(e)
+		return
 	if mode=="rear":
 		rear.handle(e)
 		return
@@ -1643,6 +1680,7 @@ func _input(e):
 
 func diagnostics():
 	mode = "test"
+	thermal.tripped = false
 	test_clock = 0.
 	cooling.yaw = .72
 	cooling.aim(true)
@@ -1653,7 +1691,7 @@ func diagnostics():
 	txt(310,114,325,42,"Нагрузочный стенд",28,Color.WHITE,true)
 	btn(645,113,177,"Проверить кабели",inside.open_view)
 	btn(837,113,134,"К столу",desk)
-	txt(310,179,657,64,"БП на %d Вт. Выбери условную нагрузку стенда. Остальные узлы имитируются, твой ПК не участвует." % watts,17,PALE)
+	txt(310,179,657,64,"БП %d Вт. Нагрузка сохраняется до остановки или выхода. На графике ЦП зелёный, видеокарта сиреневая." % watts,17,PALE)
 	btn(310,254,312,"Офис   /   240 Вт",start_test.bind(240))
 	var game_load = simulated_load()
 	btn(656,254,312,"Игра   /   %d Вт"%game_load,start_test.bind(game_load),true)
@@ -1669,6 +1707,7 @@ func diagnostics():
 	btn(656,553,312,"Спросить Винтика",chat)
 	for control in layer.get_children():
 		control.position.x += 242
+	thermal.panel()
 	if mounted[0]:
 		btn(27,649,209,"Охлаждение",func():
 			if not testing:
@@ -1682,7 +1721,7 @@ func diagnostics():
 	pulse.size = Vector2(1280,720)
 	pulse.color = Color.TRANSPARENT
 
-func fault(demand=load_w):
+func fault(demand=load_w,check_mount=true):
 	if progress<10 or progress==14:
 		return "Стенд не запустился. Сначала установи процессор и радиатор."
 	if inside.fault()!="":
@@ -1691,19 +1730,31 @@ func fault(demand=load_w):
 		return modules.fault()
 	if demand>watts:
 		return "Питание отключилось. Нагрузка %d Вт превысила мощность БП %d Вт. Сработала защита. Верни блок и выбери более мощный." % [demand,watts]
+	if not check_mount:
+		return ""
 	if progress==10:
 		return "Перегрев. Радиатор плохо прижат. Стенд отключился. На плате поочерёдно затяни оба винта."
 	if progress<13:
 		return "Перегрев. Вентилятор не работает. Стенд отключился. Закрепи вентилятор и подключи его к CPU_FAN1."
 	if cooling.liquid() and cooling.fault()!="":
 		return cooling.fault()
-	var coverage = 0.0
-	for d in bench.dots:
-		if d.pos.length()<5:
-			coverage += d.diameter
-	if coverage<1.5:
+	if thermal.paste()<1.5:
 		return "Перегрев. На центре крышки не хватает пасты. Питание отключено. Открой плату, проверь отпечаток и нанеси пасту заново."
 	return ""
+
+func mount_warning():
+	if progress==10 or (cooling.liquid() and cooling.state.bolts<4):
+		return "Слабый прижим блока."
+	if progress<13 or (cooling.liquid() and cooling.state.fans<0):
+		return "Нет питания вентилятора."
+	if cooling.liquid():
+		if not cooling.state.peeled:
+			return "На основании блока осталась плёнка."
+		if cooling.state.pump<0:
+			return "Помпа не подключена."
+		if cooling.fault()!="":
+			return "Проверь PUMP_FAN1 и CPU_FAN1."
+	return "Проверь пасту на крышке процессора."
 
 func show_lights(running):
 	for k in 2:
@@ -1715,11 +1766,12 @@ func show_lights(running):
 func start_test(load_value):
 	if testing:
 		return
+	thermal.tripped = false
 	load_w = load_value
-	test_fault = fault()
+	test_fault = fault(load_w,false)
 	test_clock = 0.0
 	show_lights(false)
-	if inside.fault()!="" or modules.fault()!="":
+	if inside.fault()!="" or modules.fault()!="" or progress<10 or progress==14:
 		last_fault = test_fault
 		report.text = test_fault
 		bar.size.x = 0
@@ -1727,23 +1779,41 @@ func start_test(load_value):
 	bar.color = GOLD
 	testing = true
 
+func stop_test():
+	testing = false
+	test_clock = 0.
+	show_lights(false)
+	bar.size.x = 0
+	report.text = "Стенд выключен. Дождись остывания или выбери другую нагрузку."
+
+func heat_test(dt):
+	var active = testing or (test_clock>=2.3 and last_fault=="")
+	thermal.advance(dt,active,.24 if load_w==240 else 1.,.09 if load_w==240 else .95)
+	if active and thermal.tripped:
+		testing = false
+		last_fault = thermal.shutdown_note()
+		show_lights(false)
+		report.text = last_fault
+		bar.color = Color("ff795d")
+		bar.size.x = 0
+		pulse.color = Color.TRANSPARENT
+		return false
+	return true
+
 func run_load(dt):
 	test_clock += dt
+	if not heat_test(dt):
+		return
 	var fraction = minf(test_clock/2.3,1.)
 	bar.size = Vector2(658*fraction,12)
 	var overload = load_w>watts and progress in [10,11,12,13]
 	var shutdown = not test_fault.is_empty()
 	show_lights(true)
-	var heat = shutdown and not overload and progress in [10,11,12,13]
 	report.text = "Нагрузка   %d Вт" % roundi(fraction*load_w)
-	if heat:
-		report.text += "\nТемпература растёт. Охлаждение не справляется."
-		bar.color = GOLD.lerp(Color("ff583b"),fraction)
-		pulse.color = Color(1,.15,.03,fraction*.17)
 	if (overload and fraction*load_w>watts) or fraction>=1:
 		testing = false
 		last_fault = test_fault
-		report.text = test_fault if shutdown else "Питание и охлаждение процессора в норме при %d Вт." % load_w
+		report.text = test_fault if shutdown else "Проверка пройдена. Нагрузка %d Вт продолжается." % load_w
 		if shutdown:
 			show_lights(false)
 			bar.color = Color("ff795d")
@@ -1751,6 +1821,8 @@ func run_load(dt):
 			pulse.color = Color(.01,.015,.018,.18 if options.reduced else .97)
 			create_tween().tween_property(pulse,"color",Color.TRANSPARENT,.83)
 		else:
+			if fault()!="":
+				report.text = "Под нагрузкой. "+mount_warning()
 			bar.color = GOLD if modules.film or modules.stage!=modules.REPLACED or false in modules.bolts else Color("4ae7af")
 			report.text += "\n"+modules.summary()
 			if true in inside.flipped:

@@ -14,6 +14,7 @@ var w
 var rear
 var phase = DARK
 var elapsed = 0.
+var live_meter
 var xmp = false
 var usb = false
 var draft_profile = false
@@ -52,6 +53,7 @@ func base():
 	notice.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 
 func start():
+	w.thermal.tripped = false
 	system.stop()
 	w.mode = "boot"
 	elapsed = 0.
@@ -84,6 +86,9 @@ func start():
 	_process(0.)
 
 func _process(dt):
+	if w.mode=="boot" and phase==LIVE:
+		var t = w.thermal
+		live_meter.text = "ЦП %.1f °C     %d об/мин\n%s    ·    Корпус %.1f °C"%[t.cpu,t.rpm(),t.status(),t.air]
 	if w.mode!="boot" or phase!=POST:
 		return
 	elapsed += dt
@@ -129,11 +134,13 @@ func live_view():
 	w.brand(828,32)
 	w.txt(828,126,407,78,"Охлаждение",30,Color.WHITE,true)
 	w.txt(828,203,407,76,w.product_name(2),20,MINT,true)
-	var status = "CPU_FAN1     /     Вращение"
+	var status = "CPU_FAN1     /     Профиль "+w.thermal.PROFILES[w.thermal.profile]
 	if w.cooling.liquid():
 		status += "\nPUMP_FAN1     /     Помпа работает"
 	status += "\nКорпус     /     "+("Вращение" if w.cooling.state.hub>=0 else "Нет питания")
-	w.txt(828,293,411,149,status,18,TEXT)
+	w.txt(828,277,411,110,status,18,TEXT)
+	live_meter = w.txt(828,389,410,84,"",19,MINT,true)
+	_process(0.)
 	w.txt(828,479,411,91,"Для работы с проводами выключи ПК. Вращение замедлено для осмотра.",17,w.PALE)
 	w.btn(830,605,411,"Вернуться в BIOS   /   Esc",firmware,true)
 	w.btn(28,650,155,"↶  Обзор",w.cooling.orbit.bind(-.55))

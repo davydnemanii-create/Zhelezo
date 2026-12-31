@@ -12,6 +12,7 @@ var marker: Button
 var yaw = .72
 var velocity = 0.
 var wires = Node3D.new()
+var designs = {}
 
 func _init(game):
 	w = game
@@ -69,6 +70,10 @@ func attach(item):
 	var loop = preload("res://cooling.glb").instantiate()
 	item.add_child(loop)
 	loop.name = "Loop"
+	for part in ["Rotor","Radiator","Pump"]:
+		var alt = loop.get_node("Core"+part)
+		designs[part] = [loop.get_node(part).mesh,alt.mesh]
+		alt.free()
 	var rad = loop.get_node("Radiator")
 	for i in 2:
 		var rotor = loop.get_node("Rotor") if i==0 else rad.get_child(0).duplicate()
@@ -102,8 +107,14 @@ func display(item,spec,preview=false):
 	if loop.get_meta("layout",[])==key:
 		return
 	loop.set_meta("layout",key)
-	var accent = Color("2aefab" if spec.rpm==2200 else "988aff") if lit else Color("81888b")
+	var core = spec.design=="Core"
+	var accent = Color("988aff" if core else "2aefab") if lit else Color("81888b")
 	for part in [pump,rad,rad.get_child(0),rad.get_child(1)]:
+		var shape = designs["Rotor" if part.get_parent()==rad else String(part.name)][int(core)]
+		if part.mesh!=shape:
+			for i in part.mesh.get_surface_count():
+				part.set_surface_override_material(i,null)
+			part.mesh = shape
 		for i in part.mesh.get_surface_count():
 			var mat = part.mesh.surface_get_material(i)
 			if mat.resource_name=="AIO ring":
@@ -129,7 +140,7 @@ func display(item,spec,preview=false):
 	for mesh in hoses.get_children():
 		mesh.free()
 	for k in [-1,1]:
-		var a = pump.position*1000+Vector3(43,59,k*10)
+		var a = pump.position*1000+(Vector3(45,48,k*11) if core else Vector3(43,59,k*10))
 		var b = rad.transform*Vector3(-.129,.041,k*.011)*1000
 		var bend = Vector3(50,62,k*27) if site else Vector3(-65,83,45*k)
 		w.rear.wire(a,b,5.9,Color("242728"),bend,hoses)
@@ -172,6 +183,7 @@ func animate(dt):
 		return
 	# Slow visual time so blades stay legible at typical frame rates.
 	var angle = dt*velocity*(3. if w.options.reduced else 12.)
+	var fan_angle = angle*w.entry(2).rpm/1700.*maxf(.12 if w.thermal.profile!=3 and powered else 0.,w.thermal.speed)
 	if state.hub>=0:
 		for part in w.objects[w.CASE].get_child(w.choices[w.CASE]).get_children():
 			if "Rotor" in part.name:
@@ -181,10 +193,10 @@ func animate(dt):
 			if "Rotor" in part.name:
 				part.rotate_y(angle)
 	if not liquid() and w.progress==13:
-		w.objects[2].get_node("Fan/AirRotor").rotate_x(angle)
+		w.objects[2].get_node("Fan/AirRotor").rotate_x(fan_angle)
 	if liquid() and state.fans>=0:
 		for rotor in w.objects[2].get_node("Loop/Radiator").get_children():
-			rotor.rotate_y(angle*w.entry(2).rpm/1700.)
+			rotor.rotate_y(fan_angle)
 
 func aim(test=false):
 	var center = w.mount_point(w.CASE)+Vector3.UP*68

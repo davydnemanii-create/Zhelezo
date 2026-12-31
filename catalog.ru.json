@@ -47,8 +47,8 @@
     {"name":"Noctua NH-U12S chromax.black","short":"NH-U12S chromax.black","price":92,"height":158,"fan":120,"rpm":1500,"source":"https://www.noctua.at/en/products/nh-u12s-chromax-black/specifications"},
     {"name":"Noctua NH-U9S","short":"NH-U9S","price":55,"height":125,"fan":92,"rpm":2000,"source":"https://www.noctua.at/en/products/nh-u9s/specifications"},
     {"name":"Noctua NH-U9S chromax.black","short":"NH-U9S chromax.black","price":67,"height":125,"fan":92,"rpm":2000,"source":"https://www.noctua.at/en/products/nh-u9s-chromax-black/specifications"},
-    {"name":"MSI MAG CORELIQUID A12 240","short":"A12 240","price":99,"height":240,"fan":120,"rpm":2200,"aio":true,"source":"https://storage-asset.msi.com/datasheet/liquid-cooling/us/MAG-CORELIQUID-A12-240.pdf"},
-    {"name":"Cooler Master MasterLiquid 240L Core ARGB","short":"240L Core","price":86,"height":240,"fan":120,"rpm":1750,"aio":true,"source":"https://www.coolermaster.com/en-us/products/masterliquid-240l-core-argb.html"}
+    {"name":"MSI MAG CORELIQUID A12 240","short":"A12 240","price":99,"height":240,"fan":120,"rpm":2200,"aio":true,"design":"A12","source":"https://storage-asset.msi.com/datasheet/liquid-cooling/us/MAG-CORELIQUID-A12-240.pdf"},
+    {"name":"Cooler Master MasterLiquid 240L Core ARGB","short":"240L Core","price":86,"height":240,"fan":120,"rpm":1750,"aio":true,"design":"Core","source":"https://www.coolermaster.com/en-us/products/masterliquid-240l-core-argb.html"}
   ],
   [
     {"name":"Учебный БП · 300 Вт","short":"300 Вт","watts":300,"price":38,"depth":140,"source":""},

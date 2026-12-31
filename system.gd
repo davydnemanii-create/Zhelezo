@@ -27,6 +27,7 @@ var rear
 var data = {}
 var running = [false,false,false,false,false,false]
 var page = -1
+var task_meter
 var note: Label
 var selected = -1
 var copying = false
@@ -177,6 +178,8 @@ func install():
 	_process(0.)
 
 func _process(dt):
+	if w.mode=="boot" and bios.phase==bios.SYSTEM and page==4 and is_instance_valid(task_meter):
+		update_meter()
 	if not copying or w.mode!="boot" or bios.phase!=bios.SYSTEM:
 		return
 	progress = minf(FINISHED,progress+dt*(3. if w.options.reduced else .84))
@@ -370,16 +373,30 @@ func finish(index):
 	running[index] = false
 	desktop(4,"Процесс завершён. Теперь приложение можно удалить.")
 
+func cpu_usage():
+	var cpu = 4.
+	for i in running.size():
+		if running[i]:
+			cpu += [6.,10.,73.,3.,36.,49.][i]*6./w.entry(1).cores
+	return minf(100.,cpu)
+
+func gpu_usage():
+	return .96 if running[4] or running[5] else (.61 if running[2] else .037)
+
+func update_meter():
+	var heat = w.thermal
+	var video = "   GPU %d °C"%roundi(heat.gpu) if w.mounted[w.GPU] else ""
+	task_meter.text = "ЦП %d %%   %d °C%s    %d об/мин     %s"%[roundi(cpu_usage()),roundi(heat.cpu),video,heat.rpm(),heat.status()]
+
 func tasks():
-	var cpu = 4
 	var memory = 3.
 	for i in running.size():
 		if running[i]:
-			cpu += roundi([6,10,73,3,36,49][i]*6./w.entry(1).cores)
 			memory += [1.,.5,6.,.5,4.,8.][i]
-	cpu = mini(cpu,100)
 	var capacity = w.modules.capacity()
-	w.txt(302,150,890,60,"ЦП   %d %%      ·      Память   %.1f / %d ГБ      ·      ЦП   %d °C" % [cpu,minf(memory,capacity),capacity,mini(95,34+int(cpu*.48*w.entry(1).tdp/105.*120./w.entry(2).fan))],22,MINT,true)
+	task_meter = w.txt(302,135,890,34,"",20,MINT,true)
+	update_meter()
+	w.txt(302,169,890,31,"Память   %.1f / %d ГБ"%[minf(memory,capacity),capacity],16,w.PALE)
 	for i in running.size():
 		var y = 204+i*52
 		w.panel(300,y,912,48,DARK)

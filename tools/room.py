@@ -369,6 +369,12 @@ for s in (-1,1):
         for k in range(3):
             x = (1570+k*342)*s
             h = rng.randint(173,440)
+            if s==1 and j<3:
+                # Leave the near half open for actual player orders.
+                box(x,1192,z+45,297,225,h,boxboard,7)
+                box(x,1076,z+45,43,7,h,tape)
+                box(x+63,1071,z+h-72,102,5,78,paper)
+                continue
             if j==2 and s==-1:
                 box(x,994,z+45,260,531,472,black,12)
                 for f in range(3):
@@ -394,4 +400,47 @@ cyl(1240,-690,-661,43,421,steel,6)
 cyl(1240,-690,-279,243,83,black,21,64)
 cyl(1240,-690,-223,244,10,moss,4,64)
 cyl(1240,-690,-215,241,52,board,22,64)
+# Close the cutaway only in first person. Godot forward is -Z, Blender +Y.
+group('WalkShell')
+for s in (-1,1):
+    box(s*1910,605,927,765,24,154,board,9)
+    box(s*1910,592,929,725,3,5,aqua,1)
+box(0,-2250,-760,5400,60,2850,wall)
+box(0,-2208,-758,5400,30,110,black)
+box(0,-405,2080,5400,3710,35,carbon)
+for s in (-1,1):
+    box(s*2660,-1880,-760,80,760,2850,wall)
+    box(s*2608,-370,-755,25,3690,110,carbon)
+    for z in (1620,1650):
+        box(s*2600,-370,z,36,3560,12,aqua)
+    for y in range(-2100,1420,430):
+        box(s*2607,y,-620,22,26,2100,carbon,4)
+    for y in (-1490,-320,870):
+        box(s*1090,y,2015,1560,147,64,black,14)
+        box(s*1090,y,2008,1490,109,9,silk,4)
+# Entry, fluted panel, louvres and intake controller.
+box(-1320,-2172,-760,1150,82,2260,black,12)
+box(-1320,-2119,-750,1050,37,2170,carbon,7)
+box(-1320,-2097,553,648,15,518,rubber,6)
+for j in range(10):
+    box(-1320,-2080,583+49*j,612,33,13,tin,4)
+tube([(-905,-2090,265),(-905,-2010,265),(-905,-2010,552),(-905,-2090,552)],19,steel,20)
+for x in range(-445,2400,77):
+    box(x,-2200,-640,44,53,2680,oak,4)
+box(925,-2140,176,1640,100,1090,graphite,22)
+box(925,-2079,793,1470,28,365,black,12)
+for i in range(9):
+    box(925,-2056,805+39*i,1440,53,13,tin,4)
+box(920,-2074,268,1444,43,423,black,14)
+for x in (-1,1):
+    box(920+x*727,-2048,272,14,12,407,aqua,3)
+# Wall-mounted service cabinets and cut aluminium pulls.
+for s in (-1,1):
+    for j in range(4):
+        y = -1515+j*410
+        box(s*2530,y,265,180,400,885,board,9)
+        box(s*2431,y,280,22,370,858,moss if j==1 else carbon,7)
+        box(s*2400,y-132,380,47,18,226,tin,6)
+        for i in range(5):
+            box(s*2414,y,940+24*i,9,285,9,black,3)
 export('room.glb')

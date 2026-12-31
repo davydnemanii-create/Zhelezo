@@ -38,6 +38,7 @@ func start():
 	w.save_path = "user://biosed-test.json"
 	w.save_enabled = true
 	check(OS.get_user_data_dir().replace("\\","/").ends_with("/Godot/app_userdata/Мастерская"),"Legacy Windows save path")
+	await walk_test()
 	w.studio()
 	await create_timer(.34).timeout
 	await snap("studio")
@@ -46,6 +47,12 @@ func start():
 	await snap("intel")
 	w.show_product(2,5)
 	await snap("loop")
+	var before = w.preview.get_node("Loop/Pump").mesh
+	w.show_product(2,6)
+	check(w.preview.get_node("Loop/Pump").mesh!=before,"Independent block mesh")
+	await snap("core")
+	w.show_product(2,5)
+	check(w.preview.get_node("Loop/Pump").mesh==before,"Restore A12 mesh")
 	w.desk()
 	w.placed.fill(w.LOOSE)
 	w.choices[0] = 2
@@ -149,6 +156,7 @@ func start():
 	w.run_load(2.4)
 	check(w.last_fault=="","Run after repair")
 	await snap("cooltest")
+	await heat_test()
 	w.desk()
 	var r = w.rear
 	r.ports[r.SCREEN_AC] = r.OUT1
@@ -172,6 +180,9 @@ func start():
 	w.choices[1] = 27
 	check(w.save_game(),"Save assembly")
 	var data = w.read_save(0)
+	data.thermal.profile = 9
+	check(not w.thermal.valid(data.thermal),"Invalid speed rejected")
+	data.thermal.profile = 0
 	data.cooling.fans = 9
 	var out = FileAccess.open(w.save_path,FileAccess.WRITE)
 	out.store_string(JSON.stringify(data))
@@ -180,3 +191,113 @@ func start():
 	w.save_enabled = false
 	print("BIOSed failures: ",errors)
 	quit(1 if errors else 0)
+
+func walk_test():
+	var walk = w.walk
+	w.placed[4] = w.TRAY
+	w.desk()
+	walk.enter()
+	await snap("walk")
+	var motion = InputEventMouseMotion.new()
+	motion.screen_relative = Vector2(100,40)
+	w._input(motion)
+	check(walk.yaw<0 and walk.pitch<-.41,"Look with mouse")
+	walk.yaw = 0.
+	walk.move(Vector2(0,-2800))
+	check(walk.pos.y>=830,"Collision with workbench")
+	walk.pos = Vector2(1850,345)
+	walk.pitch = -.2
+	walk.set_pose()
+	check(walk.target()==walk.BOXES,"Parcel shelf in reach")
+	await snap("orders")
+	walk.interact()
+	check(walk.holding==4 and w.placed[4]==w.TRAY,"Pick up without consuming")
+	await snap("carry")
+	walk.drop()
+	check(walk.holding==-1 and w.pack[4].visible and w.pack[4].position.x>1.3,"Put it back")
+	walk.interact()
+	walk.pos = Vector2(0,1470)
+	walk.pitch = -.62
+	walk.set_pose()
+	walk.interact()
+	check(w.mode=="desk" and w.placed[4]==w.BOX and w.camera.projection==Camera3D.PROJECTION_ORTHOGONAL,"Deliver and restore camera")
+	walk.enter()
+	walk.pos = Vector2(800,1200)
+	walk.pitch = -.24
+	walk.yaw = PI
+	walk.set_pose()
+	await snap("air")
+	walk.interact()
+	check(w.thermal.vent,"Wall control")
+	w.desk()
+	w.clear_work()
+	w.desk()
+
+func heat_test():
+	var t = w.thermal
+	var c = w.cooling
+	w.stop_test()
+	t.restore()
+	w.start_test(w.simulated_load())
+	for j in 100:
+		w._process(.1)
+	var loaded = t.cpu
+	check(t.cpu>t.sink and t.sink>t.air and t.air>t.room and not t.tripped,"Heat transfer")
+	await snap("heat")
+	w.stop_test()
+	w._process(1.)
+	check(t.cpu<loaded and t.cpu>t.room,"Cool down gradually")
+	t.vent = true
+	t.profile = 2
+	check(w.save_game() and w.restore() and t.profile==2 and t.vent,"Retain profile and room")
+	t.restore()
+	t.profile = 2
+	for j in 30:
+		t.advance(.5,true,1.,0.)
+	var fast = t.cpu
+	t.restore()
+	t.profile = 1
+	for j in 30:
+		t.advance(.5,true,1.,0.)
+	check(t.cpu>fast+2.,"Quiet fan raises temperature")
+	t.restore()
+	w.mounted[5] = true
+	for j in 40:
+		t.advance(.3,true,.6,.92)
+	check(t.gpu>t.air+15 and t.air>t.room,"GPU dumps heat into case")
+	w.mounted[5] = false
+	t.restore()
+	c.state.hub = -1
+	for j in 30:
+		t.advance(.5,true,1.,0.)
+	var stuffy = t.air
+	t.restore()
+	c.state.hub = 2
+	for j in 30:
+		t.advance(.5,true,1.,0.)
+	check(t.air<stuffy,"Case exhaust helps")
+	t.restore()
+	c.state.pump = -1
+	var throttled = false
+	for j in 100:
+		t.advance(.05,true,1.,0.)
+		throttled = throttled or t.limit<.98
+		if t.tripped:
+			break
+	check(throttled and t.tripped,"Lost circulation throttles then trips")
+	t.restore()
+	w.start_test(w.simulated_load())
+	for i in 100:
+		w._process(.05)
+		if t.tripped:
+			break
+	check(t.tripped and "Помпа" in w.last_fault and not w.testing,"Thermal shutdown on broken loop")
+	await snap("pump-off")
+	w.stop_test()
+	c.state.pump = 1
+	t.restore()
+	t.profile = 3
+	t.advance(.5,true,1.,0.)
+	check(t.rpm()==0,"Stop fans manually")
+	check(not t.valid({"vent":1}),"Malformed thermal record rejected")
+	t.restore()
